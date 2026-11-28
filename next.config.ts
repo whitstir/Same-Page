@@ -9,6 +9,7 @@ const nextConfig: NextConfig = {
   basePath,
   images: { unoptimized: true }, // no image server on GitHub Pages
   trailingSlash: true,
+  env: { NEXT_PUBLIC_BASE_PATH: basePath }, // lets client code turn full URLs back into app routes
 };
 
 export default nextConfig;

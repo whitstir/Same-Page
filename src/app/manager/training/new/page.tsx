@@ -232,7 +232,7 @@ export default function NewTraining() {
                             {i === 0 && <span className="text-xs font-medium text-brand-ink">Recommended</span>}
                           </label>
                         )}
-                        <span className="text-[13px] text-muted">{t.why[0].toUpperCase() + t.why.slice(1)}</span>
+                        <span className="text-sm text-muted">{t.why[0].toUpperCase() + t.why.slice(1)}</span>
                       </div>
                       <button type="button" aria-label={`Edit ${t.title}`} className={btn.icon} onClick={() => { setPicked(i); setEditing(i); }}>
                         <Icon name="edit" size={16} />

@@ -34,7 +34,7 @@ export default function TrainingsPage() {
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="font-medium">{t.topic}</span>
-                    <span className="text-[13px] text-muted">
+                    <span className="text-sm text-muted">
                       {formatDate(t.discussionDate)} · Product Design · {t.slides.length} slides
                     </span>
                   </span>

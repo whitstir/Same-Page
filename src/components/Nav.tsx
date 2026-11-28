@@ -11,28 +11,35 @@ type NavLink = { href: string; label: string; icon: IconName };
 const managerLinks: NavLink[] = [
   { href: "/manager/", label: "Overview", icon: "home" },
   { href: "/manager/training/new/", label: "Trainings", icon: "slides" },
-  { href: "/manager/growth/", label: "Growth", icon: "chart" },
-  { href: "/manager/settings/", label: "Team", icon: "users" },
+  { href: "/manager/goals/", label: "Team Goals", icon: "chart" },
+  { href: "/manager/members/", label: "Members", icon: "users" },
 ];
 
 const memberLinks: NavLink[] = [
-  { href: "/checkin/", label: "Check-in", icon: "checkCircle" },
-  { href: "/trainings/", label: "Trainings", icon: "slides" },
+  { href: "/checkin/", label: "Weekly survey", icon: "checkCircle" },
+  { href: "/trainings/", label: "Past trainings", icon: "slides" },
 ];
 
+function norm(pathname: string) {
+  return pathname.endsWith("/") ? pathname : pathname + "/";
+}
+
 function isActive(pathname: string, href: string) {
-  const p = pathname.endsWith("/") ? pathname : pathname + "/";
+  const p = norm(pathname);
   if (href === "/manager/") return p === "/manager/";
   if (href === "/checkin/") return p.startsWith("/checkin/");
   if (href === "/manager/training/new/") return p.startsWith("/manager/training/");
   return p.startsWith(href);
 }
 
-export function Mark() {
+// "Aligned pages": two pages lined up, with lines of text running across both.
+export function Mark({ size = 28 }: { size?: number }) {
   return (
-    <svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26">
-      <rect x="2" y="6" width="14" height="14" fill="#6cc3bb" />
-      <rect x="10" y="2" width="14" height="14" fill="none" stroke="#eaf1f3" strokeWidth="2" />
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 28 28">
+      <rect x="3" y="6" width="15" height="19" rx="3" fill="#0b57d0" opacity="0.45" />
+      <rect x="10" y="3" width="15" height="19" rx="3" fill="#0b57d0" />
+      <rect x="6" y="12.5" width="16" height="2.4" rx="1.2" fill="#fff" />
+      <rect x="6" y="17" width="10" height="2.4" rx="1.2" fill="#fff" />
     </svg>
   );
 }
@@ -41,28 +48,31 @@ export function TopNav() {
   const pathname = usePathname() || "/";
   const role = pathname.startsWith("/manager") ? "manager" : pathname === "/" ? null : "member";
   const links = role === "manager" ? managerLinks : role === "member" ? memberLinks : [];
+  const p = norm(pathname);
+  const onProfile = p === "/manager/profile/" || p === "/profile/";
 
   return (
     <>
-      <header className="sticky top-0 z-30 bg-nav text-nav-text">
-        <div className="mx-auto flex h-14 max-w-7xl items-center gap-6 px-4 sm:px-6">
-          <Link href={role === "member" ? "/checkin/" : role === "manager" ? "/manager/" : "/"} className="flex items-center gap-2.5 text-nav-text no-underline hover:text-white">
+      <header className="sticky top-0 z-30 border-b border-line bg-nav text-nav-text">
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4 sm:px-6">
+          <Link
+            href={role === "member" ? "/checkin/" : role === "manager" ? "/manager/" : "/"}
+            className="flex min-h-11 items-center gap-2.5 text-nav-text no-underline hover:text-nav-text"
+          >
             <Mark />
-            <span className="text-[17px] font-semibold tracking-tight">SamePage</span>
+            <span className="text-[1.3rem] font-medium tracking-tight">SamePage</span>
           </Link>
           <nav aria-label="Main" className="hidden h-full items-stretch gap-1 md:flex">
             {links.map((l) => {
-              const on = isActive(pathname, l.href);
+              const on = !onProfile && isActive(pathname, l.href);
               return (
                 <Link
                   key={l.href}
                   href={l.href}
                   aria-current={on ? "page" : undefined}
                   className={
-                    "flex items-center border-b-2 px-3 pt-0.5 text-sm font-medium no-underline transition-colors " +
-                    (on
-                      ? "border-nav-accent text-white hover:text-white"
-                      : "border-transparent text-nav-muted hover:text-white")
+                    "flex items-center border-b-[3px] px-3 pt-[3px] text-base font-medium no-underline transition-colors " +
+                    (on ? "border-nav-accent text-nav-accent hover:text-nav-accent" : "border-transparent text-nav-muted hover:text-nav-text")
                   }
                 >
                   {l.label}
@@ -70,33 +80,26 @@ export function TopNav() {
               );
             })}
           </nav>
-          <div className="ml-auto flex items-center gap-3">
-            {role === "manager" && (
-              <span className="hidden items-center gap-2 rounded-md bg-nav-raised px-3 py-1.5 text-sm lg:flex">
-                <span className="text-nav-muted">Team</span>
-                <span className="font-medium">Product Design</span>
-              </span>
-            )}
-            {role && <UserMenu role={role} />}
-          </div>
+          <div className="ml-auto flex items-center gap-3">{role && <UserMenu role={role} onProfile={onProfile} />}</div>
         </div>
       </header>
       {links.length > 0 && (
-        <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex h-16 border-t border-line bg-surface md:hidden">
+        <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex h-[4.5rem] border-t border-line bg-nav md:hidden">
           {links.map((l) => {
-            const on = isActive(pathname, l.href);
+            const on = !onProfile && isActive(pathname, l.href);
             return (
               <Link
                 key={l.href}
                 href={l.href}
                 aria-current={on ? "page" : undefined}
                 className={
-                  "relative flex flex-1 flex-col items-center justify-center gap-1 text-xs font-medium no-underline " +
-                  (on ? "text-brand-ink" : "text-muted hover:text-ink")
+                  "flex flex-1 flex-col items-center justify-center gap-1 text-sm font-medium no-underline " +
+                  (on ? "text-brand" : "text-muted hover:text-ink")
                 }
               >
-                {on && <span aria-hidden="true" className="absolute inset-x-6 top-0 h-0.5 bg-brand" />}
-                <Icon name={l.icon} size={22} />
+                <span className={"flex h-8 w-14 items-center justify-center rounded-full " + (on ? "bg-brand-soft" : "")}>
+                  <Icon name={l.icon} size={22} />
+                </span>
                 {l.label}
               </Link>
             );
@@ -107,12 +110,18 @@ export function TopNav() {
   );
 }
 
-function UserMenu({ role }: { role: "manager" | "member" }) {
+function UserMenu({ role, onProfile }: { role: "manager" | "member"; onProfile: boolean }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const { reset } = useStore();
+  const { reset, managerProfile, memberProfile } = useStore();
   const router = useRouter();
-  const name = role === "manager" ? "Jordan Lee" : "Sam Ortiz";
+  const name = role === "manager" ? managerProfile.name : memberProfile.name;
+  const initials = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase())
+    .join("");
 
   useEffect(() => {
     if (!open) return;
@@ -128,34 +137,41 @@ function UserMenu({ role }: { role: "manager" | "member" }) {
     };
   }, [open]);
 
+  const item = "flex min-h-12 w-full items-center gap-3 px-4 text-left text-base text-ink no-underline hover:bg-surface hover:text-ink";
+
   return (
     <div ref={ref} className="relative">
       <button
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-label={`Account menu for ${name}`}
         onClick={() => setOpen(!open)}
-        className="flex min-h-10 items-center gap-2 rounded-md px-1.5 text-sm hover:bg-nav-raised"
+        className={
+          "flex min-h-11 items-center gap-2 rounded-full py-1 pl-1 pr-3 text-base hover:bg-nav-raised " +
+          (onProfile ? "bg-brand-soft text-brand-ink" : "")
+        }
       >
-        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-nav-accent text-[13px] font-semibold text-nav">
-          {name.split(" ").map((p) => p[0]).join("")}
+        <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-full bg-brand text-sm font-medium text-white">
+          {initials}
         </span>
         <span className="hidden text-left leading-tight sm:block">
           <span className="block font-medium">{name}</span>
-          <span className="block text-xs text-nav-muted">{role === "manager" ? "Manager" : "Member"}</span>
+          <span className="block text-sm text-nav-muted">{role === "manager" ? "Manager" : "Member"}</span>
         </span>
-        <Icon name="chevronDown" size={16} className="text-nav-muted" />
+        <Icon name="chevronDown" size={18} className="text-nav-muted" />
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 top-full z-40 mt-1 w-56 rounded-md border border-line bg-surface py-1 text-ink shadow-lg">
-          <Link
-            role="menuitem"
-            href={role === "manager" ? "/checkin/" : "/manager/"}
-            onClick={() => setOpen(false)}
-            className="flex min-h-10 items-center px-3 text-sm text-ink no-underline hover:bg-subtle hover:text-ink"
-          >
+        <div role="menu" className="absolute right-0 top-full z-40 mt-2 w-64 overflow-hidden rounded-2xl bg-field py-2 text-ink shadow-[0_2px_6px_2px_rgba(60,64,67,0.15),0_1px_2px_rgba(60,64,67,0.3)]">
+          <Link role="menuitem" href={role === "manager" ? "/manager/profile/" : "/profile/"} onClick={() => setOpen(false)} className={item}>
+            <Icon name="users" size={20} className="text-muted" />
+            Profile
+          </Link>
+          <Link role="menuitem" href={role === "manager" ? "/checkin/" : "/manager/"} onClick={() => setOpen(false)} className={item}>
+            <Icon name="chevronRight" size={20} className="text-muted" />
             Switch to {role === "manager" ? "member" : "manager"} view
           </Link>
+          <div role="separator" className="my-1 border-t border-line" />
           <button
             role="menuitem"
             type="button"
@@ -164,10 +180,15 @@ function UserMenu({ role }: { role: "manager" | "member" }) {
               setOpen(false);
               router.push(role === "manager" ? "/manager/" : "/checkin/");
             }}
-            className="flex min-h-10 w-full items-center px-3 text-left text-sm hover:bg-subtle"
+            className={item}
           >
+            <Icon name="close" size={20} className="text-muted" />
             Reset demo data
           </button>
+          <Link role="menuitem" href="/" onClick={() => setOpen(false)} className={item}>
+            <Icon name="chevronLeft" size={20} className="text-muted" />
+            Sign out
+          </Link>
         </div>
       )}
     </div>
