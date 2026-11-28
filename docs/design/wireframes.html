@@ -221,6 +221,12 @@ const goals=[
  {id:"g5",kind:"goal",t:"Launch design system v2",d:"Every product team using the new components by March",v:3.3,dl:"+0.2",h:[2.6,2.8,2.9,3.0,3.0,3.1,3.1,3.3]},
  {id:"g6",kind:"goal",t:"Two-day review turnaround",d:"Design reviews answered within two working days",v:3.0,dl:"0.0",h:[2.7,2.8,2.9,3.0,3.1,3.0,3.0,3.0]},
  {id:"g7",kind:"goal",t:"Run user tests every sprint",d:"At least five sessions per two-week sprint",v:2.6,dl:"−0.2",h:[3.0,3.0,2.9,2.9,2.8,2.8,2.8,2.6]},
+ {id:"g10",kind:"goal",t:"Accessibility audit on every screen",d:"WCAG AA checks before handoff",v:3.1,dl:"+0.1",h:[2.8,2.8,2.9,2.9,3.0,3.0,3.0,3.1]},
+ {id:"g11",kind:"goal",t:"Document the design system",d:"Usage notes for every component",v:2.9,dl:"0.0",h:[2.5,2.6,2.7,2.8,2.8,2.9,2.9,2.9]},
+ {id:"g12",kind:"goal",t:"Mentor two junior designers",d:"Weekly pairing sessions through Q1",v:3.8,dl:"+0.1",h:[3.5,3.6,3.6,3.7,3.7,3.7,3.7,3.8]},
+ {id:"g13",kind:"goal",t:"Reduce handoff bugs by half",d:"Fewer than 5 design bugs per release",v:2.7,dl:"−0.1",h:[2.9,2.9,2.8,2.8,2.8,2.8,2.8,2.7]},
+ {id:"g14",kind:"value",t:"Celebrate small wins",d:"Call out good work in the moment",v:3.9,dl:"+0.2",h:[3.4,3.5,3.6,3.6,3.7,3.7,3.7,3.9]},
+ {id:"g15",kind:"value",t:"Ask for help early",d:"Flag blockers the day they show up",v:3.2,dl:"0.0",h:[3.0,3.0,3.1,3.1,3.2,3.2,3.2,3.2]},
  {id:"g2",kind:"value",t:"Communicate openly",d:"Say what you think, early and kindly",v:3.1,dl:"0.0",h:[3.4,3.3,3.1,3.0,2.9,3.0,3.1,3.1]},
  {id:"g3",kind:"value",t:"Give useful feedback",d:"About the work, specific, and actionable",v:2.8,dl:"0.0",h:[3.2,3.0,2.6,2.4,2.5,2.7,2.8,2.8]},
  {id:"g4",kind:"value",t:"Own our work",d:"Follow through on what we commit to",v:4.2,dl:"−0.1",h:[4.0,4.1,4.0,4.2,4.1,4.2,4.3,4.2]},
@@ -250,11 +256,12 @@ function topNav(role,active){
 function frame(role,active,body){return `${topNav(role,active)}<div class="w-body">${body}</div>`}
 const saveState=`<span class="savebar" id="savebar"><span class="dot"></span><span id="savetext">All changes saved</span></span>`;
 function showMore(key,total,noun){
-  const open=S.more[key];const hidden=total-LIMIT;
-  if(hidden<=0)return "";
-  return `<div class="row" style="justify-content:center"><button class="btn g" data-more="${key}">${open?"Show fewer":`Show ${hidden} more ${hidden===1?noun.replace(/s$/,""):noun}`}</button></div>`;
+  const shown=Math.min(S.more[key]||LIMIT,total);const left=total-shown;
+  if(total<=LIMIT)return "";
+  const one=noun.replace(/s$/,"");
+  return `<div class="row" style="justify-content:center;gap:8px"><span class="sub">Showing ${shown} of ${total}</span>${left>0?`<button class="btn g" data-more="${key}" data-total="${total}">Show ${Math.min(3,left)} more ${Math.min(3,left)===1?one:noun}</button>`:""}${shown>LIMIT?`<button class="btn g" data-less="${key}">Show fewer</button>`:""}</div>`;
 }
-const cut=(key,list)=>S.more[key]?list:list.slice(0,LIMIT);
+const cut=(key,list)=>list.slice(0,S.more[key]||LIMIT);
 
 /* ---------- MANAGER OVERVIEW ---------- */
 const trainings=[["Planning the launch week","Scheduled · Thu, Nov 26","Mark done"],["Running better design reviews","Ready to share","Share with team"],["Clean handoffs to engineering","Shared with team","Stop sharing"],["Giving feedback that lands","Draft","Finish draft"],["Protecting focus time","Shared with team","Stop sharing"]];
@@ -297,7 +304,7 @@ function group(kind){
   const list=goals.filter(g=>g.kind===kind);const key=kind;
   const [h,sub,add]=kind==="goal"?["Goals","Outcomes with a finish line","+ Add goal"]:["Values","How we work together, ongoing","+ Add value"];
   return `<div class="card">
-    <div class="card-h"><div class="section-h"><h4>${h}</h4><span>${sub}</span>${kind==="goal"?P(1):""}</div><button class="btn g" data-add="${kind}">${add}</button></div>
+    <div class="card-h"><div class="section-h"><h4>${h}</h4><span>${sub}</span>${kind==="goal"?P(1):""}</div><div style="display:flex;gap:4px"><button class="btn g" data-viewall="goals">View all ${list.length}</button><button class="btn g" data-add="${kind}">${add}</button></div></div>
     ${cut(key,list).map(goalRow).join("")}
     ${showMore(key,list.length,kind==="goal"?"goals":"values")}
   </div>`;
@@ -421,8 +428,8 @@ function thanks(){
 
 /* ---------- notes ---------- */
 const NOTES={
- overview:["Profile lives in the user menu at the top right. Click your name.","Three cards up top instead of four. The count-only tiles are gone.","Wins, friction and issues fold away behind one line. The top need and its action stay visible.","Long lists show 3 items, then \"Show more\" at the bottom. \"View all\" opens a popup with the full list and a search box."],
- goals:["Goals and Values each get a heading and a one-line definition, so it's clear which is which. Each shows 3, then \"Show more\".","\"View all\" opens a popup with every goal and value, grouped, with search.","The gear opens Team settings: name, description, survey schedule, the survey reminder every member gets, and Delete team. It autosaves.","Undo and Redo sit in the header, plus Ctrl+Z, plus Undo on every \"Saved\" toast. Undo covers edits only: confirmed deletes are permanent. Edit opens an inline panel with an explicit Save."],
+ overview:["Profile lives in the user menu at the top right. Click your name.","Three cards up top instead of four. The count-only tiles are gone.","Wins, friction and issues fold away behind one line. The top need and its action stay visible.","Long lists show 3 items, then \"Show 3 more\" at the bottom, three at a time. \"View all\" opens a popup with the full list and a search box."],
+ goals:["Goals and Values each get a heading and a one-line definition. Each list starts with 3. \"Show 3 more\" adds three at a time and can be clicked until the list ends. \"Show fewer\" folds it back.","\"View all\" (in the header and on each list) opens a popup with every goal and value, grouped, with search.","The gear opens Team settings: name, description, survey schedule, the survey reminder every member gets, and Delete team. It autosaves.","Undo and Redo sit in the header, plus Ctrl+Z, plus Undo on every \"Saved\" toast. Undo covers edits only: confirmed deletes are permanent. Edit opens an inline panel with an explicit Save."],
  profileM:["No tab is highlighted on Profile. Only your name in the top bar is marked.","One \"Show on survey\" checkbox per contact method, with a preview of what members see.","Managers can change their role per team, create a team, or delete one (with confirmation).","Everything autosaves. Leaving while a change is still saving asks you first."],
  profileT:["No tab is highlighted on Profile. Autosave and the leave guard work the same as for managers.","Members don't set reminders. Everyone gets the one the manager picks in Team settings.","Members can leave a team. It asks first and says they'd need a new invite to rejoin. Delete account works the same way, and both are permanent.","Type in a field, then click Back right away to see the guard."],
  survey:["The daily check-in becomes one weekly page.","A link at the top explains where answers go, before anyone starts typing.","Back to 1 to 5 numbers, as tap buttons instead of a slider. Tap again to clear.","The separate \"improvement since last week\" question is dropped as redundant."],
@@ -460,7 +467,8 @@ board.addEventListener("click",e=>{
   if(el.tagName==="A")e.preventDefault();
   if(el.hasAttribute("data-menu")){S.menu=!S.menu;render();return}
   if(el.dataset.go!==undefined){if(!["overview","goals","profileM","profileT","survey","review","thanks"].includes(el.dataset.go)){toast("Not part of this wireframe");return}S.menu=false;S.screen=el.dataset.go;S.editing=false;render();return}
-  if(el.dataset.more){S.more[el.dataset.more]=!S.more[el.dataset.more];render();return}
+  if(el.dataset.more){const k=el.dataset.more;S.more[k]=Math.min((S.more[k]||LIMIT)+3,+el.dataset.total);render();return}
+  if(el.dataset.less){S.more[el.dataset.less]=LIMIT;render();return}
   if(el.dataset.viewall){overlay(viewAllDialog(el.dataset.viewall));return}
   if(el.hasAttribute("data-settings")){overlay(teamSettingsDialog());return}
   if(el.dataset.seg){S.seg[el.dataset.seg]=S.seg[el.dataset.seg]==el.dataset.v?undefined:el.dataset.v;el.parentElement.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",S.seg[el.dataset.seg]==b.dataset.v));return}
