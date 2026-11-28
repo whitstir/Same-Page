@@ -259,7 +259,7 @@ function showMore(key,total,noun){
   const shown=Math.min(S.more[key]||LIMIT,total);const left=total-shown;
   if(total<=LIMIT)return "";
   const one=noun.replace(/s$/,"");
-  return `<div class="row" style="justify-content:center;gap:8px"><span class="sub">Showing ${shown} of ${total}</span>${left>0?`<button class="btn g" data-more="${key}" data-total="${total}">Show ${Math.min(3,left)} more ${Math.min(3,left)===1?one:noun}</button>`:""}${shown>LIMIT?`<button class="btn g" data-less="${key}">Show fewer</button>`:""}</div>`;
+  return `<div class="row" style="justify-content:center;gap:8px">${left>0?`<button class="btn g" data-more="${key}" data-total="${total}">Show ${Math.min(3,left)} more ${Math.min(3,left)===1?one:noun}</button>`:""}${shown>LIMIT?`<button class="btn g" data-less="${key}">Show fewer</button>`:""}</div>`;
 }
 const cut=(key,list)=>list.slice(0,S.more[key]||LIMIT);
 
@@ -302,17 +302,22 @@ function editPanel(){
 }
 function group(kind){
   const list=goals.filter(g=>g.kind===kind);const key=kind;
-  const [h,sub,add]=kind==="goal"?["Goals","Outcomes with a finish line","+ Add goal"]:["Values","How we work together, ongoing","+ Add value"];
-  return `<div class="card">
-    <div class="card-h"><div class="section-h"><h4>${h}</h4><span>${sub}</span>${kind==="goal"?P(1):""}</div><div style="display:flex;gap:4px"><button class="btn g" data-viewall="goals">View all ${list.length}</button><button class="btn g" data-add="${kind}">${add}</button></div></div>
+  const [h,sub,add,all]=kind==="goal"?["Goals","Outcomes with a finish line","+ Add goal","View all goals"]:["Values","How we work together, ongoing","+ Add value","View all values"];
+  return `<section style="display:flex;flex-direction:column;gap:8px">
+    <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px">
+      <div><h4 style="margin:0;font-size:17px;font-weight:600">${h} ${kind==="goal"?P(1):""}</h4><span class="sub">${sub}</span></div>
+      <div style="display:flex;gap:8px;align-items:center"><button class="btn g" data-viewall="${kind}" style="text-decoration:underline;text-underline-offset:3px">${all}</button>${kind==="goal"?P(2):""}<button class="btn" data-add="${kind}">${add}</button></div>
+    </div>
+    <div class="card">
     ${cut(key,list).map(goalRow).join("")}
     ${showMore(key,list.length,kind==="goal"?"goals":"values")}
-  </div>`;
+    </div>
+  </section>`;
 }
 function goalsPage(){
   return frame("m","goals",`
   <div class="w-head"><div><h3>Team Goals</h3><p>Average weekly rating from members, out of 5 · last 8 weeks</p></div>
-   <div style="display:flex;gap:8px;align-items:center"><button class="btn" data-undo-btn title="Undo (Ctrl+Z)">↶ Undo</button><button class="btn" title="Redo">↷ Redo</button>${P(4)}<button class="btn" data-viewall="goals">View all</button>${P(2)}<button class="btn" data-settings aria-label="Team settings" title="Team settings">${gear} Team settings</button>${P(3)}</div></div>
+   <div style="display:flex;gap:8px;align-items:center"><button class="btn" data-undo-btn title="Undo (Ctrl+Z)">↶ Undo</button><button class="btn" title="Redo">↷ Redo</button>${P(4)}<button class="btn" data-settings aria-label="Team settings" title="Team settings">${gear} Team settings</button>${P(3)}</div></div>
   ${S.editing?editPanel():""}
   ${group("goal")}
   ${group("value")}
@@ -330,13 +335,13 @@ function teamSettingsDialog(){
 }
 function viewAllDialog(which){
   let body;
-  if(which==="goals"){
-    body=["goal","value"].map(k=>`<div class="section-h" style="padding:10px 0 4px"><h4>${k==="goal"?"Goals":"Values"}</h4><span>${goals.filter(g=>g.kind===k).length}</span></div>`+goals.filter(g=>g.kind===k).map(g=>`<div class="row" style="padding:8px 0"><div class="grow"><div class="t">${g.t}</div><div class="sub">${g.d}</div></div><b style="font-variant-numeric:tabular-nums">${g.v.toFixed(1)}</b></div>`).join("")).join("");
+  if(which==="goal"||which==="value"){
+    body=[which].map(k=>goals.filter(g=>g.kind===k).map(g=>`<div class="row" style="padding:8px 0"><div class="grow"><div class="t">${g.t}</div><div class="sub">${g.d}</div></div><b style="font-variant-numeric:tabular-nums">${g.v.toFixed(1)}</b></div>`).join("")).join("");
   } else {
     body=trainings.map(([t,s])=>`<div class="row" style="padding:8px 0"><div class="grow"><div class="t">${t}</div><div class="sub">${s}</div></div></div>`).join("");
   }
   return `<div class="dialog" role="dialog" aria-modal="true" aria-label="All" style="width:560px;max-height:85%;overflow:auto">
-   <div style="display:flex;justify-content:space-between;align-items:center"><h4>All ${which==="goals"?"goals and values":"trainings"}</h4><input placeholder="Search" style="font:inherit;font-size:13px;border:1px solid var(--wire-strong);border-radius:4px;padding:5px 8px;background:var(--surface);color:var(--ink)"></div>
+   <div style="display:flex;justify-content:space-between;align-items:center"><h4>All ${which==="goal"?"goals":which==="value"?"values":"trainings"}</h4><input placeholder="Search" style="font:inherit;font-size:13px;border:1px solid var(--wire-strong);border-radius:4px;padding:5px 8px;background:var(--surface);color:var(--ink)"></div>
    <div>${body}</div><div class="acts"><button class="btn p" data-x>Close</button></div></div>`;
 }
 
@@ -429,7 +434,7 @@ function thanks(){
 /* ---------- notes ---------- */
 const NOTES={
  overview:["Profile lives in the user menu at the top right. Click your name.","Three cards up top instead of four. The count-only tiles are gone.","Wins, friction and issues fold away behind one line. The top need and its action stay visible.","Long lists show 3 items, then \"Show 3 more\" at the bottom, three at a time. \"View all\" opens a popup with the full list and a search box."],
- goals:["Goals and Values each get a heading and a one-line definition. Each list starts with 3. \"Show 3 more\" adds three at a time and can be clicked until the list ends. \"Show fewer\" folds it back.","\"View all\" (in the header and on each list) opens a popup with every goal and value, grouped, with search.","The gear opens Team settings: name, description, survey schedule, the survey reminder every member gets, and Delete team. It autosaves.","Undo and Redo sit in the header, plus Ctrl+Z, plus Undo on every \"Saved\" toast. Undo covers edits only: confirmed deletes are permanent. Edit opens an inline panel with an explicit Save."],
+ goals:["Goals and Values are headings above their lists, each with a one-line definition. Each list starts with 3. \"Show 3 more\" adds three at a time and can be clicked until the list ends. \"Show fewer\" folds it back.","\"View all goals\" and \"View all values\" sit right above each list, next to the Add button. Each opens a popup with the full list and a search box.","The gear opens Team settings: name, description, survey schedule, the survey reminder every member gets, and Delete team. It autosaves.","Undo and Redo sit in the header, plus Ctrl+Z, plus Undo on every \"Saved\" toast. Undo covers edits only: confirmed deletes are permanent. Edit opens an inline panel with an explicit Save."],
  profileM:["No tab is highlighted on Profile. Only your name in the top bar is marked.","One \"Show on survey\" checkbox per contact method, with a preview of what members see.","Managers can change their role per team, create a team, or delete one (with confirmation).","Everything autosaves. Leaving while a change is still saving asks you first."],
  profileT:["No tab is highlighted on Profile. Autosave and the leave guard work the same as for managers.","Members don't set reminders. Everyone gets the one the manager picks in Team settings.","Members can leave a team. It asks first and says they'd need a new invite to rejoin. Delete account works the same way, and both are permanent.","Type in a field, then click Back right away to see the guard."],
  survey:["The daily check-in becomes one weekly page.","A link at the top explains where answers go, before anyone starts typing.","Back to 1 to 5 numbers, as tap buttons instead of a slider. Tap again to clear.","The separate \"improvement since last week\" question is dropped as redundant."],
