@@ -317,7 +317,7 @@ function teamSettingsDialog(){
    <label class="field">Team name<input id="ts-n" value="Product Design" data-auto></label>
    <label class="field">Description<textarea id="ts-d" data-auto>Designers working on the Q1 launch and the design system.</textarea></label>
    <div class="grid2"><label class="field">Survey goes out<select id="ts-s" data-auto><option>Monday, 9 AM</option><option>Friday, 9 AM</option></select></label><label class="field">Survey closes<select id="ts-c" data-auto><option>Friday, 5 PM</option><option>Sunday, 5 PM</option></select></label></div>
-   <label class="field">Default reminder for members<select id="ts-r" data-auto><option>Email on the day it goes out</option><option>Email the day before it closes</option><option>No reminder</option></select><span class="hint" style="font-weight:400">Members can change their own reminder in their profile.</span></label>
+   <label class="field">Survey reminder for members<select id="ts-r" data-auto><option>Email on the day it goes out</option><option>Email the day before it closes</option><option>No reminder</option></select><span class="hint" style="font-weight:400">Everyone on the team gets this reminder. Members can't change it.</span></label>
    <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:10px;gap:12px"><span class="sub">Deleting the team removes its goals, trainings and survey history.</span><button class="btn" data-del="Product Design" data-kind="team">Delete team</button></div>
    <div class="acts"><button class="btn p" data-x>Done</button></div></div>`;
 }
@@ -346,7 +346,6 @@ function profileManager(){
     ${[["Product Design","Manager"],["Launch squad","Member"]].map(([t,r])=>`<div class="row" data-row><div class="grow t">${t}</div><select class="btn" style="font-weight:400"><option>${r}</option><option>${r==="Manager"?"Member":"Manager"}</option></select><button class="btn icon" data-del="${t}" data-kind="${r==="Manager"?"team":"membership"}" aria-label="Remove">${trash}</button></div>`).join("")}</div>
   </div>
   <div style="display:flex;flex-direction:column;gap:16px">
-   <div class="card"><div class="card-h"><h4>Your survey reminder</h4></div><div class="card-b"><label class="field">Remind me<select id="pm-r" data-auto><option>Email on the day it goes out</option><option>No reminder</option></select></label></div></div>
    <div class="card"><div class="card-h"><h4>AI passcode</h4></div><div class="card-b"><span class="sub">Moved here from Team settings. Saved in this browser only.</span><button class="btn">Enter passcode</button></div></div>
    <div class="card"><div class="card-h"><h4>Try the leave guard ${P(4)}</h4></div><div class="card-b"><span class="sub">Type in a field, then click this while it still says "Saving…".</span><button class="btn" data-leave>Back to Overview</button></div></div>
   </div></div>`);
@@ -355,15 +354,9 @@ function profileMember(){
   return frame("t","profile",`
   <div class="w-head"><div><h3>Your profile</h3><p>Changes save as you type</p></div>${saveState}${P(1)}</div>
   <div class="center" style="max-width:640px">
-   <div class="card"><div class="card-h"><h4>Your info</h4></div><div class="card-b">
+   <div class="card"><div class="card-h"><h4>Your info ${P(2)}</h4></div><div class="card-b">
     <div class="grid2"><label class="field">Name<input id="pt-n" value="Sam Ortiz" data-auto></label><label class="field">Email<input id="pt-e" value="sam@example.com" data-auto></label></div>
-    <label class="field">Phone (optional, for text reminders)<input id="pt-p" value="" placeholder="(555) 555-0100" data-auto></label></div></div>
-   <div class="card" id="reminder"><div class="card-h"><div><h4>Survey reminder ${P(2)}</h4><small>Starts as your manager's default. Changing it only affects you.</small></div></div><div class="card-b">
-    <div class="grid2"><label class="field">How<select id="pt-rh" data-auto><option>Email</option><option>Text message</option><option>No reminder</option></select></label>
-    <label class="field">When<select id="pt-rw" data-auto><option>The day it goes out (Monday)</option><option>Wednesday</option><option>The day before it closes (Thursday)</option></select></label></div>
-    <div class="grid2"><label class="field">Time<select id="pt-rt" data-auto><option>9:00 AM</option><option>12:00 PM</option><option>4:00 PM</option></select></label>
-    <label class="field">Teams<select id="pt-rx" data-auto><option>All my teams</option><option>Product Design only</option><option>Launch squad only</option></select></label></div>
-    <button class="btn g" style="align-self:flex-start">Reset to team default</button></div></div>
+    <label class="field">Phone (optional)<input id="pt-p" value="" placeholder="(555) 555-0100" data-auto></label></div></div>
    <div class="card"><div class="card-h"><h4>Your teams ${P(3)}</h4></div>
     ${[["Product Design","Manager: Jordan Lee"],["Launch squad","Manager: Avery Cole"]].map(([t,m])=>`<div class="row" data-row><div class="grow"><div class="t">${t}</div><div class="sub">${m}</div></div><button class="btn" data-del="${t}" data-kind="leave">Leave team</button></div>`).join("")}</div>
    <div class="card"><div class="card-b" style="flex-direction:row;align-items:center;justify-content:space-between"><div><div class="t">Delete account</div><div class="sub">Removes your profile and past summaries for good.</div></div><button class="btn" data-del="your account" data-kind="account">Delete account</button></div></div>
@@ -386,7 +379,7 @@ function survey(){
   const pd=goals.filter(g=>["g1","g2","g3","g4"].includes(g.id));const ls=[{id:"ls1",kind:"goal",t:"Hit the Feb 1 date"}];
   return frame("t","survey",`
   <div class="center" style="max-width:680px">
-   <div><span class="sub">Week of Nov 16 · closes Friday · <a href="#" data-go="profileT">reminder: Mondays 9 AM, change</a> ${P(5)}</span><h3 style="font-size:22px;margin-top:2px">Weekly survey</h3><p class="hint" style="margin:4px 0 0">About 3 minutes, all on one page. ${P(1)}</p></div>
+   <div><span class="sub">Week of Nov 16 · closes Friday</span><h3 style="font-size:22px;margin-top:2px">Weekly survey</h3><p class="hint" style="margin:4px 0 0">About 3 minutes, all on one page. ${P(1)}</p></div>
    <div class="callout">${lockSvg}<span>Anonymous. <a href="#" data-go="review">How your answers reach Jordan</a> ${P(2)}</span></div>
    <div class="card"><div class="card-h"><h4>This week</h4></div><div class="card-b">
     <label class="field">What went well this week?<textarea id="sv-1"></textarea></label>
@@ -422,19 +415,19 @@ function thanks(){
    <div style="text-align:left;width:100%">${howItWorks()}</div>
    <div class="card" style="width:100%;text-align:left"><div class="card-h"><div><h4>Need to talk with Jordan? ${P(2)}</h4><small>This isn't anonymous. Jordan will know it's you.</small></div></div>
     <div class="card-b" style="flex-direction:row;gap:8px"><button class="btn grow">Email Jordan</button><button class="btn grow">Message on Slack</button></div></div>
-   <p class="hint">Next survey: Monday, Nov 23. <a href="#" data-go="profileT">Change your reminder</a> ${P(3)}</p>
+   <p class="hint">Next survey: Monday, Nov 23. We'll send you a reminder.</p>
   </div>`);
 }
 
 /* ---------- notes ---------- */
 const NOTES={
  overview:["Profile lives in the user menu at the top right. Click your name.","Three cards up top instead of four. The count-only tiles are gone.","Wins, friction and issues fold away behind one line. The top need and its action stay visible.","Long lists show 3 items, then \"Show more\" at the bottom. \"View all\" opens a popup with the full list and a search box."],
- goals:["Goals and Values each get a heading and a one-line definition, so it's clear which is which. Each shows 3, then \"Show more\".","\"View all\" opens a popup with every goal and value, grouped, with search.","The gear opens Team settings: name, description, survey schedule, the default member reminder, and Delete team. It autosaves.","Undo and Redo sit in the header, plus Ctrl+Z, plus Undo on every \"Saved\" toast. Edit opens an inline panel with an explicit Save."],
+ goals:["Goals and Values each get a heading and a one-line definition, so it's clear which is which. Each shows 3, then \"Show more\".","\"View all\" opens a popup with every goal and value, grouped, with search.","The gear opens Team settings: name, description, survey schedule, the survey reminder every member gets, and Delete team. It autosaves.","Undo and Redo sit in the header, plus Ctrl+Z, plus Undo on every \"Saved\" toast. Undo covers edits only: confirmed deletes are permanent. Edit opens an inline panel with an explicit Save."],
  profileM:["No tab is highlighted on Profile. Only your name in the top bar is marked.","One \"Show on survey\" checkbox per contact method, with a preview of what members see.","Managers can change their role per team, create a team, or delete one (with confirmation).","Everything autosaves. Leaving while a change is still saving asks you first."],
- profileT:["No tab is highlighted on Profile. Autosave and the leave guard work the same as for managers.","Members set their own survey reminder: how, which day, what time, and which teams. It starts from the team default the manager picks in Team settings.","Members can leave a team. It asks first and says they'd need a new invite to rejoin.","Type in a field, then click Back right away to see the guard."],
- survey:["The daily check-in becomes one weekly page.","A link at the top explains where answers go, before anyone starts typing.","Back to 1 to 5 numbers, as tap buttons instead of a slider. Tap again to clear.","The separate \"improvement since last week\" question is dropped as redundant.","The current reminder is shown under the title, with a link to change it."],
+ profileT:["No tab is highlighted on Profile. Autosave and the leave guard work the same as for managers.","Members don't set reminders. Everyone gets the one the manager picks in Team settings.","Members can leave a team. It asks first and says they'd need a new invite to rejoin. Delete account works the same way, and both are permanent.","Type in a field, then click Back right away to see the guard."],
+ survey:["The daily check-in becomes one weekly page.","A link at the top explains where answers go, before anyone starts typing.","Back to 1 to 5 numbers, as tap buttons instead of a slider. Tap again to clear.","The separate \"improvement since last week\" question is dropped as redundant."],
  review:["A three-step explainer shows where answers go: your summary, combined with the team, then the manager's Overview.","The same explainer is reused on the thank-you page so the message is consistent."],
- thanks:["Heading and buttons use your wording: View Past Trainings, Update Profile, Close this Window.","Manager contact buttons come from what the manager ticked \"Show on survey\" in their profile.","A third way to reach the reminder setting."]
+ thanks:["Heading and buttons use your wording: View Past Trainings, Update Profile, Close this Window.","Manager contact buttons come from what the manager ticked \"Show on survey\" in their profile."]
 };
 
 /* ---------- render ---------- */
