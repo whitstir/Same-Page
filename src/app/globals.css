@@ -45,6 +45,12 @@
   --color-danger-soft: #f9dedc;
 
   --font-sans: var(--font-roboto), "Helvetica Neue", Arial, sans-serif;
+
+  /* Body text one step smaller than the 18px root; headings keep their sizes. */
+  --text-base: 0.8889rem; /* 16px */
+  --text-base--line-height: 1.5;
+  --text-sm: 0.8056rem; /* 14.5px */
+  --text-sm--line-height: 1.45;
 }
 
 html {
@@ -57,6 +63,7 @@ body {
   background: var(--color-canvas);
   color: var(--color-ink);
   font-family: var(--font-sans);
+  font-size: var(--text-base);
   line-height: 1.5;
   font-feature-settings: "tnum" 1; /* aligned numbers in tables and KPIs */
 }
