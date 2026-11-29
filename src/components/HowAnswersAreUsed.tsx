@@ -22,9 +22,9 @@ export function HowAnswersAreUsed({ manager }: { manager: string }) {
     },
   ];
   return (
-    <ol className="grid gap-0.5 overflow-hidden rounded-2xl sm:grid-cols-3">
+    <ol className="grid gap-3 sm:grid-cols-3">
       {steps.map((s, i) => (
-        <li key={s.title} className="flex flex-col gap-1 bg-surface p-4">
+        <li key={s.title} className="flex flex-col gap-1 rounded-2xl bg-canvas p-4 shadow-[0_1px_3px_rgba(60,64,67,0.25),0_1px_8px_rgba(60,64,67,0.12)]">
           <span className="text-sm font-medium text-brand">
             {i + 1}. {s.label}
           </span>

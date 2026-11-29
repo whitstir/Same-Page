@@ -49,7 +49,7 @@ export default function DonePage() {
       </section>
 
       {contacts.length > 0 && (
-        <section aria-labelledby="talk-heading" className="flex flex-col gap-3 rounded-2xl bg-surface p-5">
+        <section aria-labelledby="talk-heading" className="flex flex-col gap-3 rounded-2xl bg-canvas p-5 shadow-[0_1px_3px_rgba(60,64,67,0.25),0_1px_8px_rgba(60,64,67,0.12)]">
           <div>
             <h2 id="talk-heading" className="text-xl font-medium">
               Need to talk with {first}?

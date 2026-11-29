@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { emptySurvey, useStore, type Survey } from "@/lib/store";
 import { aiErrorMessage, AiCancelled, useAI, type CheckInAnalysis } from "@/lib/ai";
 import type { Goal } from "@/lib/data";
-import { btn, ButtonLink, inputCls, Modal, Panel } from "@/components/ui";
+import { btn, ButtonLink, inputCls, Modal } from "@/components/ui";
 import { Icon } from "@/components/Icon";
 import { HowAnswersAreUsed } from "@/components/HowAnswersAreUsed";
 
@@ -107,7 +107,7 @@ export default function SurveyPage() {
   const rated = Object.keys(survey.ratings).length;
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-8">
+    <div className="mx-auto flex max-w-2xl flex-col gap-10 px-4 py-8">
       <div className="flex flex-col gap-1">
         <p className="text-base text-muted">Week of Nov 16 · closes {team.surveyCloses.replace(",", " at")}</p>
         <h1 className="text-[2rem] font-medium leading-tight tracking-tight">Weekly survey</h1>
@@ -122,21 +122,26 @@ export default function SurveyPage() {
         </button>
       </p>
 
-      <Panel title="This week" bodyClassName="flex flex-col gap-5 p-5 pt-3">
+      <section aria-labelledby="s-week" className="flex flex-col gap-5">
+        <h2 id="s-week" className="text-[1.4rem] font-medium">
+          This week
+        </h2>
         <TextQuestion id="q-well" label="What went well this week?" value={survey.wentWell} onChange={(v) => set({ wentWell: v })} />
         <TextQuestion id="q-better" label="What could have gone better?" value={survey.couldBeBetter} onChange={(v) => set({ couldBeBetter: v })} />
-      </Panel>
+      </section>
 
-      <Panel
-        title="How did the team do?"
-        subtitle="Tap a number. 1 = not yet, 5 = consistently. Skip any you're unsure about."
-        bodyClassName="flex flex-col gap-0.5 pt-3"
-      >
+      <section aria-labelledby="s-team" className="flex flex-col gap-4">
+        <div>
+          <h2 id="s-team" className="text-[1.4rem] font-medium">
+            How did the team do?
+          </h2>
+          <p className="text-base text-muted">Tap a number. 1 = not yet, 5 = consistently. Skip any you&apos;re unsure about.</p>
+        </div>
         <TeamRatings name={team.name} goals={activeGoals} ratings={survey.ratings} onRate={rate} />
         <TeamRatings name="Launch squad" goals={otherTeamGoals} ratings={survey.ratings} onRate={rate} />
-      </Panel>
+      </section>
 
-      <Panel bodyClassName="p-5">
+      <section aria-label="Anything else">
         <TextQuestion
           id="q-else"
           label="Anything else?"
@@ -144,7 +149,7 @@ export default function SurveyPage() {
           value={survey.anythingElse}
           onChange={(v) => set({ anythingElse: v })}
         />
-      </Panel>
+      </section>
 
       <div className="flex flex-col gap-3">
         {error && (
@@ -176,7 +181,7 @@ export default function SurveyPage() {
       <Modal open={reviewing} onClose={() => setReviewing(false)} title="Review before you send" wide>
         <div className="flex flex-col gap-2">
           <h3 className="text-lg font-medium">Your summary</h3>
-          <p className="rounded-xl bg-brand-wash px-4 py-3 text-base leading-relaxed">{analysis?.result.memberSummary}</p>
+          <p className="rounded-xl border-l-4 border-brand bg-canvas px-4 py-3 text-base leading-relaxed shadow-[0_1px_3px_rgba(60,64,67,0.25),0_1px_8px_rgba(60,64,67,0.12)]">{analysis?.result.memberSummary}</p>
           <p className="text-sm text-muted">Only you see this version.</p>
         </div>
         <div className="flex flex-col gap-2">
@@ -244,10 +249,10 @@ function TeamRatings({
 }) {
   return (
     <div role="group" aria-label={name}>
-      <h3 className="bg-subtle px-5 py-2 text-base font-medium">{name}</h3>
-      <ul className="flex flex-col gap-0.5">
+      <h3 className="pb-1 text-lg font-medium">{name}</h3>
+      <ul className="flex flex-col">
         {goals.map((g) => (
-          <li key={g.id} className="flex flex-wrap items-center justify-between gap-3 border-t-2 border-canvas px-5 py-3">
+          <li key={g.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-3">
             <span className="min-w-0">
               <span className="block text-base font-medium" id={`r-${g.id}`}>
                 {g.title}
