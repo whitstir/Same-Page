@@ -4,11 +4,11 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@500&display=swap">
 <style>
 /* Layout: screen picker, then one wireframe artboard with numbered notes beside it.
-   Roboto with a Google-style blue palette: white app bar, blue for actions and the active tab. */
+   Roboto with a Google-style blue palette: blue app bar with white text; the survey screens stay white with no filled boxes. */
 :root{
   --bg:#ffffff; --surface:#ffffff; --container:#f0f4f9; --tonal:#d3e3fd; --on-tonal:#041e49; --ink:#202124; --muted:#5f6368; --line:#dadce0; --wire:#e3e8ef; --wire-strong:#bdc1c6;
   --brand:#1a73e8; --brand-ink:#174ea6; --brand-soft:#e8f0fe; --on-brand:#ffffff;
-  --nav:#ffffff; --nav-text:#202124; --nav-muted:#5f6368; --nav-accent:#1a73e8; --nav-hover:#f1f3f4; --toast-link:#8ab4f8;
+  --nav:#0842a0; --nav-text:#ffffff; --nav-muted:#d3e3fd; --nav-accent:#ffffff; --nav-hover:#062e6f; --toast-link:#8ab4f8;
   --danger:#d93025; --danger-soft:#fce8e6; --good:#188038; --good-soft:#e6f4ea; --warn:#b06000;
   --note:#fef7e0; --note-ink:#7a4f01; --shadow:0 1px 2px rgba(60,64,67,.3),0 1px 3px 1px rgba(60,64,67,.15);
   --sans:"Roboto","Helvetica Neue",Arial,system-ui,-apple-system,"Segoe UI",sans-serif; --mono:"Roboto Mono",ui-monospace,Menlo,monospace;
@@ -16,13 +16,13 @@
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#131314; --surface:#1e1f20; --container:#1e1f20; --tonal:#004a77; --on-tonal:#c2e7ff; --ink:#e8eaed; --muted:#9aa0a6; --line:#3c4043; --wire:#35363a; --wire-strong:#5f6368;
   --brand:#8ab4f8; --brand-ink:#aecbfa; --brand-soft:#2d3a52; --on-brand:#202124;
-  --nav:#131314; --nav-text:#e8eaed; --nav-muted:#9aa0a6; --nav-accent:#8ab4f8; --nav-hover:#35363a; --toast-link:#1a73e8;
+  --nav:#062e6f; --nav-text:#ffffff; --nav-muted:#d3e3fd; --nav-accent:#ffffff; --nav-hover:#041e49; --toast-link:#1a73e8;
   --danger:#f28b82; --danger-soft:#4a2b2a; --good:#81c995; --good-soft:#24382b; --warn:#fdd663;
   --note:#3c3520; --note-ink:#fdd663; --shadow:0 1px 2px rgba(0,0,0,.5),0 2px 6px 2px rgba(0,0,0,.3); color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#131314; --surface:#1e1f20; --container:#1e1f20; --tonal:#004a77; --on-tonal:#c2e7ff; --ink:#e8eaed; --muted:#9aa0a6; --line:#3c4043; --wire:#35363a; --wire-strong:#5f6368;
   --brand:#8ab4f8; --brand-ink:#aecbfa; --brand-soft:#2d3a52; --on-brand:#202124;
-  --nav:#131314; --nav-text:#e8eaed; --nav-muted:#9aa0a6; --nav-accent:#8ab4f8; --nav-hover:#35363a; --toast-link:#1a73e8;
+  --nav:#062e6f; --nav-text:#ffffff; --nav-muted:#d3e3fd; --nav-accent:#ffffff; --nav-hover:#041e49; --toast-link:#1a73e8;
   --danger:#f28b82; --danger-soft:#4a2b2a; --good:#81c995; --good-soft:#24382b; --warn:#fdd663;
   --note:#3c3520; --note-ink:#fdd663; --shadow:0 1px 2px rgba(0,0,0,.5),0 2px 6px 2px rgba(0,0,0,.3); color-scheme:dark}
 *{box-sizing:border-box}
@@ -188,6 +188,20 @@ a{color:var(--ink)}
 .muted{color:var(--muted)}
 .hint{font-size:13px;color:var(--muted)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* Blue app bar: logo pages go white/light blue. */
+.w-top .logo svg rect:nth-child(1){fill:#a8c7fa!important;opacity:1!important}
+.w-top .logo svg rect:nth-child(2){fill:#fff!important}
+.w-top .logo svg rect:nth-child(n+3){fill:#0842a0}
+.w-top .logo span{color:inherit!important}
+/* Survey screens: white, no grey boxes. Plain sections; shadowed white cards where something needs to stand apart. */
+.svy .card.plain{background:transparent;border-radius:0}
+.svy .card.plain .card-h,.svy .card.plain .card-b{padding-left:0;padding-right:0}
+.svy .field textarea{border:1px solid #747775;background:var(--bg)}
+.svy .grp-h{font-size:15px;font-weight:600;padding:10px 0 4px}
+.svy .card.lift,.svy .explain div{background:var(--surface);box-shadow:var(--shadow)}
+.svy .explain{gap:12px;overflow:visible}
+.svy .explain div{border-radius:16px}
 </style>
 
 <div class="page">
@@ -407,26 +421,26 @@ function howItWorks(){
 function survey(){
   const pd=goals.filter(g=>["g1","g2","g3","g4"].includes(g.id));const ls=[{id:"ls1",kind:"goal",t:"Hit the Feb 1 date"}];
   return frame("t","survey",`
-  <div class="center" style="max-width:680px">
+  <div class="center svy" style="max-width:680px">
    <div><span class="sub">Week of Nov 16 · closes Friday</span><h3 style="font-size:30px;margin-top:2px">Weekly survey</h3><p class="hint" style="margin:4px 0 0">About 3 minutes, all on one page. ${P(1)}</p></div>
    <div class="callout">${lockSvg}<span>Anonymous. <a href="#" data-go="review">How your answers reach Jordan</a> ${P(2)}</span></div>
-   <div class="card"><div class="card-h"><h4>This week</h4></div><div class="card-b">
+   <div class="card plain"><div class="card-h"><h4>This week</h4></div><div class="card-b">
     <label class="field">What went well this week?<textarea id="sv-1"></textarea></label>
     <label class="field">What could have gone better?<textarea id="sv-2"></textarea></label></div></div>
-   <div class="card"><div class="card-h"><div><h4>How did the team do? ${P(3)}</h4><small>Tap a number. 1 = not yet, 5 = consistently. Skip any you're unsure about.</small></div></div>
-    <div class="row" style="background:var(--wire);font-size:12px;font-weight:600">Product Design</div>${pd.map(g=>ratingRow(g,"pd")).join("")}
-    <div class="row" style="background:var(--wire);font-size:12px;font-weight:600">Launch squad</div>${ls.map(g=>ratingRow(g,"ls")).join("")}</div>
-   <div class="card"><div class="card-b"><label class="field">Anything else? <span class="sub" style="font-weight:400">Optional. Vent if you need to.</span><textarea id="sv-3"></textarea></label></div></div>
+   <div class="card plain"><div class="card-h"><div><h4>How did the team do? ${P(3)}</h4><small>Tap a number. 1 = not yet, 5 = consistently. Skip any you're unsure about.</small></div></div>
+    <div class="grp-h">Product Design</div>${pd.map(g=>ratingRow(g,"pd")).join("")}
+    <div class="grp-h">Launch squad</div>${ls.map(g=>ratingRow(g,"ls")).join("")}</div>
+   <div class="card plain"><div class="card-b"><label class="field">Anything else? <span class="sub" style="font-weight:400">Optional. Vent if you need to.</span><textarea id="sv-3"></textarea></label></div></div>
    <div style="display:flex;gap:8px"><button class="btn lg grow" data-go="review">Review summary</button><button class="btn lg p grow" data-go="thanks">Submit survey</button></div>
    <p class="hint">${P(4)} Dropped: "How much have you improved since last week?" It repeated the goal ratings.</p>
   </div>`);
 }
 function review(){
   return frame("t","survey",`
-  <div class="center" style="max-width:640px">
+  <div class="center svy" style="max-width:640px">
    <h3 style="font-size:30px">Review before you send</h3>
-   <div class="card"><div class="card-h"><h4>Your summary</h4><span class="sub">Only you see this version</span></div>
-    <div class="card-b"><p style="margin:0;border-left:3px solid var(--brand);padding:8px 12px;background:var(--brand-soft)">Design reviews felt faster this week. Handoffs to engineering were still unclear on two screens. Feedback in Tuesday's critique felt personal.</p>
+   <div class="card plain"><div class="card-h"><h4>Your summary</h4><span class="sub">Only you see this version</span></div>
+    <div class="card-b"><p style="margin:0;border-left:3px solid var(--brand);padding:10px 14px;background:var(--surface);box-shadow:var(--shadow);border-radius:4px 12px 12px 4px">Design reviews felt faster this week. Handoffs to engineering were still unclear on two screens. Feedback in Tuesday's critique felt personal.</p>
     <div class="sub">Ratings: Ship the Q1 launch · 4 &nbsp; Give useful feedback · 2 &nbsp; +3 more</div></div></div>
    <div><div class="t" style="margin-bottom:8px">What happens when you submit ${P(1)}</div>${howItWorks()}</div>
    <div style="display:flex;gap:8px"><button class="btn lg grow" data-go="survey">Edit answers</button><button class="btn lg p grow" data-go="thanks">Submit survey</button></div>
@@ -435,14 +449,14 @@ function review(){
 }
 function thanks(){
   return frame("t","survey",`
-  <div class="center" style="max-width:600px;text-align:center;align-items:center;padding-top:12px">
+  <div class="center svy" style="max-width:600px;text-align:center;align-items:center;padding-top:12px">
    <span class="av" style="width:48px;height:48px;font-size:22px;background:var(--brand-soft);color:var(--brand)">✓</span>
    <h3 style="font-size:30px">Thank you for completing the survey ${P(1)}</h3>
    <p class="muted" style="margin:0;max-width:52ch">Your summary is in. Jordan will see it combined with your teammates' on Friday after the survey closes, never on its own.</p>
    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center">
     <button class="btn lg p">View past trainings</button><button class="btn lg" data-go="profileT">Update profile</button><button class="btn lg">Close this window</button></div>
    <div style="text-align:left;width:100%">${howItWorks()}</div>
-   <div class="card" style="width:100%;text-align:left"><div class="card-h"><div><h4>Need to talk with Jordan? ${P(2)}</h4><small>This isn't anonymous. Jordan will know it's you.</small></div></div>
+   <div class="card lift" style="width:100%;text-align:left"><div class="card-h"><div><h4>Need to talk with Jordan? ${P(2)}</h4><small>This isn't anonymous. Jordan will know it's you.</small></div></div>
     <div class="card-b" style="flex-direction:row;gap:8px"><button class="btn grow">Email Jordan</button><button class="btn grow">Message on Slack</button></div></div>
    <p class="hint">Next survey: Monday, Nov 23. We'll send you a reminder.</p>
   </div>`);

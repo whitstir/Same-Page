@@ -33,13 +33,13 @@ function isActive(pathname: string, href: string) {
 }
 
 // "Aligned pages": two pages lined up, with lines of text running across both.
-export function Mark({ size = 28 }: { size?: number }) {
+export function Mark({ size = 28, onDark = false }: { size?: number; onDark?: boolean }) {
   return (
     <svg aria-hidden="true" width={size} height={size} viewBox="0 0 28 28">
-      <rect x="3" y="6" width="15" height="19" rx="3" fill="#0b57d0" opacity="0.45" />
-      <rect x="10" y="3" width="15" height="19" rx="3" fill="#0b57d0" />
-      <rect x="6" y="12.5" width="16" height="2.4" rx="1.2" fill="#fff" />
-      <rect x="6" y="17" width="10" height="2.4" rx="1.2" fill="#fff" />
+      <rect x="3" y="6" width="15" height="19" rx="3" fill={onDark ? "#a8c7fa" : "#0b57d0"} opacity={onDark ? 1 : 0.45} />
+      <rect x="10" y="3" width="15" height="19" rx="3" fill={onDark ? "#ffffff" : "#0b57d0"} />
+      <rect x="6" y="12.5" width="16" height="2.4" rx="1.2" fill={onDark ? "#0842a0" : "#fff"} />
+      <rect x="6" y="17" width="10" height="2.4" rx="1.2" fill={onDark ? "#0842a0" : "#fff"} />
     </svg>
   );
 }
@@ -53,13 +53,13 @@ export function TopNav() {
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-line bg-nav text-nav-text">
+      <header className="sticky top-0 z-30 bg-nav text-nav-text shadow-[0_1px_3px_rgba(0,0,0,0.2)]">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4 sm:px-6">
           <Link
             href={role === "member" ? "/checkin/" : role === "manager" ? "/manager/" : "/"}
             className="flex min-h-11 items-center gap-2.5 text-nav-text no-underline hover:text-nav-text"
           >
-            <Mark />
+            <Mark onDark />
             <span className="text-[1.3rem] font-medium tracking-tight">SamePage</span>
           </Link>
           <nav aria-label="Main" className="hidden h-full items-stretch gap-1 md:flex">
@@ -72,7 +72,7 @@ export function TopNav() {
                   aria-current={on ? "page" : undefined}
                   className={
                     "flex items-center border-b-[3px] px-3 pt-[3px] text-base font-medium no-underline transition-colors " +
-                    (on ? "border-nav-accent text-nav-accent hover:text-nav-accent" : "border-transparent text-nav-muted hover:text-nav-text")
+                    (on ? "border-nav-accent text-nav-accent hover:text-nav-accent" : "border-transparent text-nav-muted hover:text-nav-text hover:border-nav-muted/50")
                   }
                 >
                   {l.label}
@@ -84,7 +84,7 @@ export function TopNav() {
         </div>
       </header>
       {links.length > 0 && (
-        <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex h-[4.5rem] border-t border-line bg-nav md:hidden">
+        <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex h-[4.5rem] border-t border-line bg-canvas md:hidden">
           {links.map((l) => {
             const on = !onProfile && isActive(pathname, l.href);
             return (
@@ -149,10 +149,10 @@ function UserMenu({ role, onProfile }: { role: "manager" | "member"; onProfile: 
         onClick={() => setOpen(!open)}
         className={
           "flex min-h-11 items-center gap-2 rounded-full py-1 pl-1 pr-3 text-base hover:bg-nav-raised " +
-          (onProfile ? "bg-brand-soft text-brand-ink" : "")
+          (onProfile ? "bg-nav-raised ring-2 ring-white" : "")
         }
       >
-        <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-full bg-brand text-sm font-medium text-white">
+        <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-soft text-sm font-medium text-brand">
           {initials}
         </span>
         <span className="hidden text-left leading-tight sm:block">

@@ -29,11 +29,11 @@
   --color-brand-wash: #e8f0fe;
   --color-accent: #0b57d0; /* charts, progress bars (non-text) */
 
-  --color-nav: #ffffff;
-  --color-nav-raised: #f0f4f9;
-  --color-nav-text: #1f1f1f;
-  --color-nav-muted: #444746;
-  --color-nav-accent: #0842a0;
+  --color-nav: #0842a0; /* blue app bar */
+  --color-nav-raised: #062e6f; /* hover on the app bar; nav-muted on it is 9.9:1 */
+  --color-nav-text: #ffffff; /* 9.1:1 on nav */
+  --color-nav-muted: #d3e3fd; /* 7.0:1 on nav */
+  --color-nav-accent: #ffffff;
 
   --color-good: #0d5223;
   --color-good-soft: #c4eed0;
@@ -109,4 +109,9 @@ body {
     transition: none !important;
     animation: none !important;
   }
+}
+
+/* Focus ring stays visible on the blue app bar. */
+header.bg-nav :focus-visible {
+  outline-color: #ffffff;
 }
