@@ -1,0 +1,550 @@
+<title>SamePage Layout Wireframes</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@500&display=swap">
+<style>
+/* Layout: screen picker, then one wireframe artboard with numbered notes beside it.
+   Roboto with a Google-style blue palette: blue app bar with white text; the survey screens stay white with no filled boxes. */
+:root{
+  --bg:#ffffff; --surface:#ffffff; --container:#f0f4f9; --tonal:#d3e3fd; --on-tonal:#041e49; --ink:#202124; --muted:#5f6368; --line:#dadce0; --wire:#e3e8ef; --wire-strong:#bdc1c6;
+  --brand:#1a73e8; --brand-ink:#174ea6; --brand-soft:#e8f0fe; --on-brand:#ffffff;
+  --nav:#0842a0; --nav-text:#ffffff; --nav-muted:#d3e3fd; --nav-accent:#ffffff; --nav-hover:#062e6f; --toast-link:#8ab4f8;
+  --danger:#d93025; --danger-soft:#fce8e6; --good:#188038; --good-soft:#e6f4ea; --warn:#b06000;
+  --note:#fef7e0; --note-ink:#7a4f01; --shadow:0 1px 2px rgba(60,64,67,.3),0 1px 3px 1px rgba(60,64,67,.15);
+  --sans:"Roboto","Helvetica Neue",Arial,system-ui,-apple-system,"Segoe UI",sans-serif; --mono:"Roboto Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#131314; --surface:#1e1f20; --container:#1e1f20; --tonal:#004a77; --on-tonal:#c2e7ff; --ink:#e8eaed; --muted:#9aa0a6; --line:#3c4043; --wire:#35363a; --wire-strong:#5f6368;
+  --brand:#8ab4f8; --brand-ink:#aecbfa; --brand-soft:#2d3a52; --on-brand:#202124;
+  --nav:#062e6f; --nav-text:#ffffff; --nav-muted:#d3e3fd; --nav-accent:#ffffff; --nav-hover:#041e49; --toast-link:#1a73e8;
+  --danger:#f28b82; --danger-soft:#4a2b2a; --good:#81c995; --good-soft:#24382b; --warn:#fdd663;
+  --note:#3c3520; --note-ink:#fdd663; --shadow:0 1px 2px rgba(0,0,0,.5),0 2px 6px 2px rgba(0,0,0,.3); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#131314; --surface:#1e1f20; --container:#1e1f20; --tonal:#004a77; --on-tonal:#c2e7ff; --ink:#e8eaed; --muted:#9aa0a6; --line:#3c4043; --wire:#35363a; --wire-strong:#5f6368;
+  --brand:#8ab4f8; --brand-ink:#aecbfa; --brand-soft:#2d3a52; --on-brand:#202124;
+  --nav:#062e6f; --nav-text:#ffffff; --nav-muted:#d3e3fd; --nav-accent:#ffffff; --nav-hover:#041e49; --toast-link:#1a73e8;
+  --danger:#f28b82; --danger-soft:#4a2b2a; --good:#81c995; --good-soft:#24382b; --warn:#fdd663;
+  --note:#3c3520; --note-ink:#fdd663; --shadow:0 1px 2px rgba(0,0,0,.5),0 2px 6px 2px rgba(0,0,0,.3); color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.45}
+.page{max-width:1440px;margin:0 auto;padding-block:20px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:16px}
+h1,h2,h3{text-wrap:balance;margin:0}
+button{font:inherit;color:inherit}
+a{color:var(--ink)}
+.w-top a{color:var(--nav-muted)}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+
+/* ---------- control bar ---------- */
+.intro{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px}
+.intro h1{font-size:22px;font-weight:600;letter-spacing:-.01em}
+.intro p{margin:4px 0 0;color:var(--muted);max-width:68ch}
+.dirs{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
+.dir{display:flex;flex-direction:column;gap:4px;text-align:left;padding:12px 14px;border:1px solid var(--line);background:var(--surface);border-radius:4px;cursor:pointer}
+.dir b{font-size:15px;font-weight:600}
+.dir span{color:var(--muted);font-size:13px}
+.dir .k{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.dir[aria-pressed="true"]{border-color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand);background:var(--brand-soft)}
+.dir[aria-pressed="true"] .k{color:var(--brand-ink)}
+.screens{display:flex;flex-wrap:wrap;gap:6px}
+.screens button{border:0;background:var(--container);border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer}
+.screens button[aria-pressed="true"]{background:var(--tonal);color:var(--on-tonal);font-weight:500}
+.screens .grp{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);align-self:center;margin:0 4px 0 8px}
+
+/* ---------- stage ---------- */
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+@media (max-width:1100px){.stage{grid-template-columns:minmax(0,1fr)}}
+.board-wrap{overflow-x:auto;border-radius:16px;box-shadow:var(--shadow)}
+.board{font-size:15px;min-width:980px;background:var(--bg);position:relative;border:0;border-radius:16px;overflow:hidden}
+.notes{background:var(--container);border:0;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px;position:sticky;top:12px}
+.notes h2{font-size:15px;font-weight:600}
+.notes ol{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px}
+.notes li{display:grid;grid-template-columns:22px 1fr;gap:8px;font-size:13px;color:var(--ink)}
+.notes .req{font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:10px}
+.pin{border:0!important;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--note);color:var(--note-ink);font-family:var(--mono);font-size:11px;font-weight:500;flex:none;border:1px solid color-mix(in srgb,var(--note-ink) 25%,transparent);vertical-align:middle}
+
+/* ---------- wireframe primitives ---------- */
+.w-top{background:var(--nav);color:var(--nav-text);height:60px;display:flex;align-items:center;gap:20px;padding:0 20px}
+.logo{display:flex;align-items:center;gap:8px;font-weight:600;font-size:18px}
+.logo i{background:var(--brand)!important;width:20px;height:20px;background:var(--nav-accent);display:block;box-shadow:5px -5px 0 -1px var(--nav),5px -5px 0 0 var(--nav-text)}
+.w-tabs{display:flex;height:100%}
+.w-tabs a{display:flex;align-items:center;padding:0 14px;color:var(--nav-muted);text-decoration:none;font-size:15px;font-weight:500;border-bottom:2px solid transparent}
+.w-tabs a.on{color:var(--nav-accent);border-color:var(--nav-accent)}
+.user{margin-left:auto;position:relative}
+.user>button{display:flex;align-items:center;gap:8px;background:none;border:0;color:var(--nav-text);padding:4px 8px;border-radius:4px;cursor:pointer}
+.user>button:hover{background:var(--nav-hover)}
+.user>button.on{box-shadow:inset 0 -2px 0 var(--nav-accent);border-radius:4px 4px 0 0}
+.av{width:28px;height:28px;border-radius:50%;background:var(--brand);color:var(--on-brand);display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;flex:none}
+.av.grey{background:var(--wire-strong);color:var(--ink)}
+.menu{position:absolute;right:0;top:calc(100% + 4px);width:220px;background:var(--surface);color:var(--ink);border:0;border-radius:12px;box-shadow:var(--shadow);padding:4px 0;z-index:5}
+.menu.up{top:auto;bottom:calc(100% + 4px);left:0;right:auto}
+.menu button{display:flex;width:100%;align-items:center;gap:8px;padding:8px 12px;background:none;border:0;text-align:left;cursor:pointer;font-size:13px}
+.menu button:hover{background:var(--wire)}
+.menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.menu .who{padding:8px 12px;font-size:12px;color:var(--muted)}
+
+.w-body{padding:22px 24px 28px;display:flex;flex-direction:column;gap:16px}
+.w-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.w-head h3{font-size:30px;font-weight:600;letter-spacing:-.01em}
+.w-head p{margin:4px 0 0;color:var(--muted);font-size:15px}
+.card{background:var(--container);border:0;border-radius:16px;overflow:hidden}
+.card-h{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;border-bottom:0}
+.card-h h4{margin:0;font-size:18px;font-weight:600}
+.card-h small{display:block;color:var(--muted);font-size:12px;font-weight:400}
+.card-b{padding:16px 20px;display:flex;flex-direction:column;gap:10px}
+.row{display:flex;align-items:center;gap:12px;padding:12px 20px;border-top:2px solid var(--bg)}
+.row:first-child{border-top:0}
+.grow{flex:1;min-width:0}
+.t{font-weight:500;font-size:16px}
+.sub{color:var(--muted);font-size:13px}
+.bar{height:8px;border-radius:2px;background:var(--wire);width:100%}
+.bar.s{width:60%}.bar.xs{width:35%}
+.ph{background:var(--wire);border-radius:2px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 16px;border-radius:18px;border:0;background:var(--tonal);color:var(--on-tonal);font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap}
+.btn.p{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+.btn.d{background:var(--danger);color:#fff}
+.btn.g{background:none;color:var(--brand)}
+.btn.g:hover,.btn.icon:hover{background:var(--wire)}
+.btn.icon{width:36px;padding:0;background:none;color:var(--muted)}
+.btn.icon:hover{color:var(--danger);background:var(--danger-soft)}
+.btn.lg{min-height:42px;font-size:14px}
+.tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:2px;background:var(--wire);color:var(--muted);font-weight:500}
+.tag.goal{background:var(--brand-soft);color:var(--brand-ink)}
+.tag.ok{background:var(--good-soft);color:var(--good)}
+.kpi{font-size:28px;font-weight:600;font-variant-numeric:tabular-nums}
+.delta{font-size:12px;font-variant-numeric:tabular-nums}
+.up-d{color:var(--good)}.dn-d{color:var(--warn)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.split{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px;align-items:start}
+.field{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:500}
+.field input,.field textarea,.field select{font:inherit;font-size:15px;font-weight:400;border:0;border-radius:8px;padding:10px 12px;background:var(--surface);color:var(--ink);width:100%}
+.field textarea{resize:vertical;min-height:56px}
+.logo svg{display:block;flex:none}
+.logos{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.logos button{display:flex;align-items:center;gap:8px;border:0;background:var(--container);border-radius:12px;padding:8px 12px;cursor:pointer;font-weight:500;font-size:15px}
+.logos button[aria-pressed="true"]{background:var(--tonal);color:var(--on-tonal)}
+.logos .lbl{font-size:12px;color:var(--muted);font-weight:400}
+.field input:focus,.field textarea:focus,.field select:focus{outline:2px solid var(--brand);outline-offset:0}
+.dialog .field input,.dialog .field textarea,.dialog .field select{background:var(--container)}
+.check{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);font-weight:400}
+.check input{accent-color:var(--brand)}
+.savebar{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.savebar .dot{width:8px;height:8px;border-radius:50%;background:var(--good)}
+.savebar.saving .dot{background:var(--warn)}
+.section-h{display:flex;align-items:baseline;gap:10px;padding:2px 0}
+.section-h h4{margin:0;font-size:13px;letter-spacing:.06em;text-transform:uppercase;font-weight:600}
+.section-h span{color:var(--muted);font-size:12px}
+.spark{width:110px;height:28px;flex:none}
+.spark path{fill:none;stroke:var(--brand);stroke-width:1.6}
+.spark .area{fill:var(--brand-soft);stroke:none}
+.explain{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;border-radius:16px;overflow:hidden;background:var(--bg)}
+.explain div{background:var(--container);padding:16px 18px;display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.explain div:first-child{border-left:0}
+.explain b{color:var(--ink);font-size:15px;font-weight:600;display:flex;align-items:center;gap:6px}
+.explain .n{font-family:var(--mono);font-size:11px;color:var(--brand-ink)}
+.seg{display:inline-grid;grid-auto-flow:column;gap:6px}
+.seg button{border:0;border-radius:50%;height:38px;background:var(--tonal);color:var(--on-tonal);padding:0;font-size:15px;cursor:pointer}
+.seg button:first-child{border-left:0}
+.seg button[aria-pressed="true"]{background:var(--brand);color:var(--on-brand)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--wire-strong);background:var(--surface);border-radius:999px;padding:5px 11px;font-size:12px;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--brand-soft);border-color:var(--brand);color:var(--brand-ink);font-weight:500}
+.chip.neg[aria-pressed="true"]{background:var(--danger-soft);border-color:var(--danger);color:var(--danger)}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.steps span{height:4px;background:var(--wire)}
+.steps span.on{background:var(--brand)}
+.center{max-width:560px;margin:0 auto;width:100%;display:flex;flex-direction:column;gap:14px}
+.callout{display:flex;gap:8px;align-items:flex-start;padding:12px 16px;border-radius:12px;background:var(--brand-soft);color:var(--brand-ink);font-size:14px}
+.lock{width:14px;height:14px;flex:none;margin-top:1px}
+
+/* sidebar direction */
+.shell{display:grid;grid-template-columns:212px 1fr;min-height:640px}
+.side{background:var(--nav);color:var(--nav-text);display:flex;flex-direction:column;gap:4px;padding:16px 12px}
+.side .logo{padding:0 6px 14px}
+.side a{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:4px;color:var(--nav-muted);text-decoration:none;font-size:13px;font-weight:500}
+.side a.on{background:rgba(255,255,255,.08);color:#fff}
+.side a .ic{width:14px;height:14px;border:1.5px solid currentColor;border-radius:3px;flex:none}
+.side .teamsw{margin-top:4px;padding:8px 10px;border:1px solid rgba(255,255,255,.12);border-radius:4px;font-size:12px;color:var(--nav-muted)}
+.side .teamsw b{display:block;color:var(--nav-text);font-weight:500;font-size:13px}
+.side .foot{margin-top:auto;position:relative}
+.side .foot>button{display:flex;width:100%;align-items:center;gap:8px;background:none;border:0;color:var(--nav-text);padding:8px 6px;border-radius:4px;cursor:pointer;text-align:left}
+.side .foot>button:hover{background:rgba(255,255,255,.08)}
+.subtabs{display:flex;gap:2px;border-bottom:1px solid var(--line)}
+.subtabs button{background:none;border:0;border-bottom:2px solid transparent;padding:8px 12px;font-size:13px;font-weight:500;color:var(--muted);cursor:pointer}
+.subtabs button.on{color:var(--ink);border-color:var(--brand)}
+.feed .row{padding:12px 16px}
+.feed .kind{font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+
+/* in-frame overlays */
+.scrim{position:absolute;inset:0;background:rgba(10,22,28,.45);display:flex;align-items:center;justify-content:center;z-index:10}
+.dialog{background:var(--surface);border-radius:24px;padding:24px!important;width:400px;max-width:90%;box-shadow:var(--shadow);padding:18px;display:flex;flex-direction:column;gap:10px}
+.dialog h4{margin:0;font-size:20px;font-weight:600}
+.dialog p{margin:0;color:var(--muted);font-size:15px}
+.dialog .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+.dialog .warn{display:flex;gap:8px;padding:8px 10px;background:var(--danger-soft);color:var(--danger);border-radius:4px;font-size:12px;font-weight:500}
+.toast{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--surface);border-radius:4px;padding:8px 8px 8px 14px;display:flex;align-items:center;gap:12px;font-size:13px;z-index:11;box-shadow:var(--shadow)}
+.toast button{background:none;border:0;color:var(--toast-link);font-weight:600;cursor:pointer;padding:4px 8px}
+.kbd{font-family:var(--mono);font-size:11px;padding:1px 5px;border:1px solid var(--wire-strong);border-radius:3px;color:var(--muted)}
+.muted{color:var(--muted)}
+.hint{font-size:13px;color:var(--muted)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* Blue app bar: logo pages go white/light blue. */
+.w-top .logo svg rect:nth-child(1){fill:#a8c7fa!important;opacity:1!important}
+.w-top .logo svg rect:nth-child(2){fill:#fff!important}
+.w-top .logo svg rect:nth-child(n+3){fill:#0842a0}
+.w-top .logo span{color:inherit!important}
+/* Survey screens: white, no grey boxes. Plain sections; shadowed white cards where something needs to stand apart. */
+.svy .card.plain{background:transparent;border-radius:0}
+.svy .card.plain .card-h,.svy .card.plain .card-b{padding-left:0;padding-right:0}
+.svy .field textarea{border:1px solid #747775;background:var(--bg)}
+.svy .grp-h{font-size:15px;font-weight:600;padding:10px 0 4px}
+.svy .card.lift,.svy .explain div{background:var(--surface);box-shadow:var(--shadow)}
+.svy .explain{gap:12px;overflow:visible}
+.svy .explain div{border-radius:16px}
+</style>
+
+<div class="page">
+  <div class="intro">
+    <div>
+      <h1>SamePage wireframes</h1>
+      <p>Calm top nav, in Roboto with a blue palette. Click through the screens: delete buttons, edits, Show more, View all, Team settings, the profile menu and the survey numbers all work so you can feel the flows.</p>
+    </div>
+  </div>
+
+  <div class="logos" role="group" aria-label="Logo option" id="logos"></div>
+
+  <div class="screens" role="group" aria-label="Screen">
+    <span class="grp">Manager</span>
+    <button data-screen="overview" aria-pressed="true">Overview</button>
+    <button data-screen="goals">Team Goals</button>
+    <button data-screen="profileM">Profile</button>
+    <span class="grp">Member</span>
+    <button data-screen="survey">Weekly survey</button>
+    <button data-screen="review">Review popup</button>
+    <button data-screen="thanks">Thank you</button>
+    <button data-screen="profileT">Profile</button>
+  </div>
+
+  <div class="stage">
+    <div class="board-wrap"><div class="board" id="board"></div></div>
+    <aside class="notes" aria-live="polite"><h2 id="notes-title">Notes</h2><ol id="notes"></ol></aside>
+  </div>
+</div>
+
+<script>
+(function(){
+const S={screen:"overview",menu:false,seg:{},more:{},logo:"pages"};
+const P=n=>`<span class="pin" aria-label="note ${n}">${n}</span>`;
+const lockSvg=`<svg class="lock" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`;
+const trash=`<svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>`;
+function spark(h){const min=1,max=5,w=110,ht=28;const pts=h.map((v,i)=>[i*(w/(h.length-1)),ht-((v-min)/(max-min))*ht]);const d=pts.map((p,i)=>(i?"L":"M")+p[0].toFixed(1)+" "+p[1].toFixed(1)).join(" ");return `<svg class="spark" viewBox="0 0 ${w} ${ht}" aria-hidden="true"><path class="area" d="${d} L${w} ${ht} L0 ${ht} Z"/><path d="${d}"/></svg>`}
+
+const goals=[
+ {id:"g1",kind:"goal",t:"Ship the Q1 launch",d:"Design handed off for every launch screen by Feb 1",v:3.6,dl:"+0.1",h:[3.0,3.1,3.3,3.2,3.4,3.5,3.5,3.6]},
+ {id:"g5",kind:"goal",t:"Launch design system v2",d:"Every product team using the new components by March",v:3.3,dl:"+0.2",h:[2.6,2.8,2.9,3.0,3.0,3.1,3.1,3.3]},
+ {id:"g6",kind:"goal",t:"Two-day review turnaround",d:"Design reviews answered within two working days",v:3.0,dl:"0.0",h:[2.7,2.8,2.9,3.0,3.1,3.0,3.0,3.0]},
+ {id:"g7",kind:"goal",t:"Run user tests every sprint",d:"At least five sessions per two-week sprint",v:2.6,dl:"−0.2",h:[3.0,3.0,2.9,2.9,2.8,2.8,2.8,2.6]},
+ {id:"g10",kind:"goal",t:"Accessibility audit on every screen",d:"WCAG AA checks before handoff",v:3.1,dl:"+0.1",h:[2.8,2.8,2.9,2.9,3.0,3.0,3.0,3.1]},
+ {id:"g11",kind:"goal",t:"Document the design system",d:"Usage notes for every component",v:2.9,dl:"0.0",h:[2.5,2.6,2.7,2.8,2.8,2.9,2.9,2.9]},
+ {id:"g12",kind:"goal",t:"Mentor two junior designers",d:"Weekly pairing sessions through Q1",v:3.8,dl:"+0.1",h:[3.5,3.6,3.6,3.7,3.7,3.7,3.7,3.8]},
+ {id:"g13",kind:"goal",t:"Reduce handoff bugs by half",d:"Fewer than 5 design bugs per release",v:2.7,dl:"−0.1",h:[2.9,2.9,2.8,2.8,2.8,2.8,2.8,2.7]},
+ {id:"g14",kind:"value",t:"Celebrate small wins",d:"Call out good work in the moment",v:3.9,dl:"+0.2",h:[3.4,3.5,3.6,3.6,3.7,3.7,3.7,3.9]},
+ {id:"g15",kind:"value",t:"Ask for help early",d:"Flag blockers the day they show up",v:3.2,dl:"0.0",h:[3.0,3.0,3.1,3.1,3.2,3.2,3.2,3.2]},
+ {id:"g2",kind:"value",t:"Communicate openly",d:"Say what you think, early and kindly",v:3.1,dl:"0.0",h:[3.4,3.3,3.1,3.0,2.9,3.0,3.1,3.1]},
+ {id:"g3",kind:"value",t:"Give useful feedback",d:"About the work, specific, and actionable",v:2.8,dl:"0.0",h:[3.2,3.0,2.6,2.4,2.5,2.7,2.8,2.8]},
+ {id:"g4",kind:"value",t:"Own our work",d:"Follow through on what we commit to",v:4.2,dl:"−0.1",h:[4.0,4.1,4.0,4.2,4.1,4.2,4.3,4.2]},
+ {id:"g8",kind:"value",t:"Assume good intent",d:"Read feedback as being about the work",v:3.7,dl:"+0.1",h:[3.5,3.5,3.6,3.6,3.6,3.7,3.6,3.7]},
+ {id:"g9",kind:"value",t:"Protect focus time",d:"Keep meeting-free afternoons free",v:3.4,dl:"+0.3",h:[2.9,3.0,3.0,3.1,3.1,3.1,3.1,3.4]}];
+const dcls=dl=>dl.startsWith("+")?"up-d":dl.startsWith("−")?"dn-d":"muted";
+const LIMIT=3;
+const gear=`<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" stroke="currentColor" stroke-width="1.4"/></svg>`;
+
+/* ---------- shared chrome ---------- */
+const LOGOS={
+ pages:{name:"Aligned pages",svg:`<svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect x="3" y="6" width="15" height="19" rx="3" style="fill:var(--brand);opacity:.45"/><rect x="10" y="3" width="15" height="19" rx="3" style="fill:var(--brand)"/><rect x="6" y="12.5" width="16" height="2.4" rx="1.2" fill="#fff"/><rect x="6" y="17" width="10" height="2.4" rx="1.2" fill="#fff"/></svg>`},
+ bubbles:{name:"Two voices",svg:`<svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><path d="M3 8a5 5 0 0 1 5-5h7a5 5 0 0 1 5 5v3a5 5 0 0 1-5 5H9l-4 3v-3.6A5 5 0 0 1 3 11z" style="fill:var(--tonal)"/><path d="M25 15a5 5 0 0 0-5-5h-7a5 5 0 0 0-5 5v3a5 5 0 0 0 5 5h6l4 3v-3.6a5 5 0 0 0 2-4z" style="fill:var(--brand)"/></svg>`},
+ check:{name:"Page with check",svg:`<svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><path d="M7 2h10l7 7v14a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3z" style="fill:var(--brand)"/><path d="M17 2v5a2 2 0 0 0 2 2h5z" style="fill:var(--tonal)"/><path d="M9 16l3.2 3.2L19 12.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`},
+ word:{name:"Wordmark only",svg:""}
+};
+function logo(){const L=LOGOS[S.logo];return S.logo==="word"?`<span class="logo" style="font-size:20px;letter-spacing:-.01em">Same<span style="color:var(--brand)">Page</span></span>`:`<span class="logo">${L.svg}SamePage</span>`}
+
+function userMenu(role){
+  const name=role==="m"?"Jordan Lee":"Sam Ortiz";
+  return `<div class="menu" role="menu">
+    <div class="who">${name} · ${role==="m"?"Manager":"Member"}</div>
+    <button role="menuitem" data-go="${role==="m"?"profileM":"profileT"}">Profile</button>
+    <button role="menuitem" data-go="${role==="m"?"survey":"overview"}">Switch to ${role==="m"?"member":"manager"} view</button>
+    <hr><button role="menuitem">Sign out</button></div>`;
+}
+function topNav(role,active){
+  const tabs=role==="m"?[["overview","Overview"],["trainings","Trainings"],["goals","Team Goals"],["members","Members"]]:[["survey","Weekly survey"],["past","Past trainings"]];
+  const name=role==="m"?"Jordan Lee":"Sam Ortiz";const ini=role==="m"?"JL":"SO";
+  const onProfile=active==="profile";
+  return `<div class="w-top">${logo()}
+   <nav class="w-tabs">${tabs.map(([k,l])=>`<a href="#" data-go="${k}" class="${k===active?"on":""}">${l}</a>`).join("")}</nav>
+   <div class="user"><button data-menu aria-haspopup="menu" aria-expanded="${S.menu}" class="${onProfile?"on":""}"><span class="av">${ini}</span><span style="font-size:13px">${name}</span><span aria-hidden="true">▾</span></button>${S.menu?userMenu(role):""}</div>${role==="m"&&active==="overview"?P(1):""}</div>`;
+}
+function frame(role,active,body){return `${topNav(role,active)}<div class="w-body">${body}</div>`}
+const saveState=`<span class="savebar" id="savebar"><span class="dot"></span><span id="savetext">All changes saved</span></span>`;
+function showMore(key,total,noun){
+  const shown=Math.min(S.more[key]||LIMIT,total);const left=total-shown;
+  if(total<=LIMIT)return "";
+  const one=noun.replace(/s$/,"");
+  return `<div class="row" style="justify-content:center;gap:8px">${left>0?`<button class="btn g" data-more="${key}" data-total="${total}">Show ${Math.min(3,left)} more ${Math.min(3,left)===1?one:noun}</button>`:""}${shown>LIMIT?`<button class="btn g" data-less="${key}">Show fewer</button>`:""}</div>`;
+}
+const cut=(key,list)=>list.slice(0,S.more[key]||LIMIT);
+
+/* ---------- MANAGER OVERVIEW ---------- */
+const trainings=[["Planning the launch week","Scheduled · Thu, Nov 26","Mark done"],["Running better design reviews","Ready to share","Share with team"],["Clean handoffs to engineering","Shared with team","Stop sharing"],["Giving feedback that lands","Draft","Finish draft"],["Protecting focus time","Shared with team","Stop sharing"]];
+function overview(){
+  return frame("m","overview",`
+  <div class="w-head"><div><h3>Product Design</h3><p>Week of Nov 16</p></div><button class="btn p">+ New training</button></div>
+  <div class="grid3">
+    <div class="card card-b"><span class="sub">This week's survey ${P(2)}</span><span class="kpi">6 <span class="muted" style="font-size:14px">of 9 responded</span></span><div class="bar"><div style="width:66%;height:100%;background:var(--brand);border-radius:2px"></div></div><span class="sub">Closes Friday, 5 PM</span></div>
+    <div class="card card-b"><span class="sub">Next discussion</span><span class="kpi" style="font-size:18px">Thu, Nov 26</span><span class="sub">Planning the launch week · 15 min</span></div>
+    <div class="card card-b"><span class="sub">Lowest rated</span><span class="kpi" style="font-size:18px">Give useful feedback</span><span class="sub">2.8 of 5 · <a href="#" data-go="goals">Team Goals</a></span></div>
+  </div>
+  <div class="card">
+    <div class="card-h"><div><h4>Team summary</h4><small>From 6 anonymous responses</small></div><span class="tag">Shown at 3+ responses</span></div>
+    <div class="card-b"><div style="display:flex;align-items:center;gap:12px"><div class="grow"><b>Top need this week:</b> giving and receiving feedback</div><button class="btn">Build a training</button></div>
+    <details><summary style="cursor:pointer;font-size:13px">Show wins, friction and issues ${P(3)}</summary><div class="grid3" style="margin-top:10px"><div><span class="tag">Wins</span><div class="bar" style="margin-top:8px"></div><div class="bar s" style="margin-top:6px"></div></div><div><span class="tag">Friction</span><div class="bar" style="margin-top:8px"></div><div class="bar xs" style="margin-top:6px"></div></div><div><span class="tag">Issues</span><div class="bar s" style="margin-top:8px"></div></div></div></details></div>
+  </div>
+  <div class="card">
+    <div class="card-h"><div><h4>Trainings</h4><small>${trainings.length} total</small></div><button class="btn" data-viewall="trainings">View all ${P(4)}</button></div>
+    ${cut("tr",trainings).map(([t,s,a],i)=>`<div class="row" data-row><div class="grow"><div class="t">${t}</div><div class="sub">${s}</div></div><button class="btn ${i===1?"p":""}">${a}</button><button class="btn g">Edit</button><button class="btn icon" data-del="${t}" data-kind="training" aria-label="Delete ${t}">${trash}</button></div>`).join("")}
+    ${showMore("tr",trainings.length,"trainings")}
+  </div>`);
+}
+
+/* ---------- TEAM GOALS ---------- */
+function goalRow(g){
+  return `<div class="row" data-row data-id="${g.id}">
+    <div class="grow"><div class="t">${g.t}</div><div class="sub">${g.d}</div></div>
+    ${spark(g.h)}
+    <div style="text-align:right;width:70px"><div class="kpi" style="font-size:17px">${g.v.toFixed(1)}</div><div class="delta ${dcls(g.dl)}">${g.dl} wk</div></div>
+    <button class="btn g" data-editgoal="${g.id}">Edit</button>
+    <button class="btn icon" data-del="${g.t}" data-kind="${g.kind}" aria-label="Delete ${g.t}">${trash}</button></div>`;
+}
+function editPanel(){
+  return `<div class="card" style="border-color:var(--brand)"><div class="card-h"><h4>Edit goal</h4><span class="sub">Not saved yet</span></div>
+   <div class="card-b"><div class="grid2"><label class="field">Title<input id="eg-t" value="Ship the Q1 launch"></label><label class="field">Type<select id="eg-k"><option>Goal</option><option>Value</option></select></label></div>
+   <label class="field">What it means<textarea id="eg-d">Design handed off for every launch screen by Feb 1</textarea></label>
+   <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" data-closeedit>Cancel</button><button class="btn p" data-saveedit>Save goal</button></div></div></div>`;
+}
+function group(kind){
+  const list=goals.filter(g=>g.kind===kind);const key=kind;
+  const [h,sub,add,all]=kind==="goal"?["Goals","Outcomes with a finish line","+ Add goal","View all goals"]:["Values","How we work together, ongoing","+ Add value","View all values"];
+  return `<section style="display:flex;flex-direction:column;gap:8px">
+    <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px">
+      <div><h4 style="margin:0;font-size:24px;font-weight:600">${h} ${kind==="goal"?P(1):""}</h4></div>
+      <div style="display:flex;gap:8px;align-items:center"><button class="btn g" data-viewall="${kind}" style="text-decoration:underline;text-underline-offset:3px">${all}</button>${kind==="goal"?P(2):""}<button class="btn" data-add="${kind}">${add}</button></div>
+    </div>
+    <div class="card">
+    ${cut(key,list).map(goalRow).join("")}
+    ${showMore(key,list.length,kind==="goal"?"goals":"values")}
+    </div>
+  </section>`;
+}
+function goalsPage(){
+  return frame("m","goals",`
+  <div class="w-head"><div><h3>Team Goals</h3></div>
+   <div style="display:flex;gap:8px;align-items:center"><button class="btn" data-undo-btn title="Undo (Ctrl+Z)">↶ Undo</button><button class="btn" title="Redo">↷ Redo</button>${P(4)}<button class="btn" data-settings aria-label="Team settings" title="Team settings">${gear} Team settings</button>${P(3)}</div></div>
+  ${S.editing?editPanel():""}
+  ${group("goal")}
+  ${group("value")}`);
+}
+function teamSettingsDialog(){
+  return `<div class="dialog" role="dialog" aria-modal="true" aria-label="Team settings" style="width:520px">
+   <div style="display:flex;justify-content:space-between;align-items:center"><h4>Team settings</h4>${saveState}</div>
+   <label class="field">Team name<input id="ts-n" value="Product Design" data-auto></label>
+   <label class="field">Description<textarea id="ts-d" data-auto>Designers working on the Q1 launch and the design system.</textarea></label>
+   <div class="grid2"><label class="field">Survey goes out<select id="ts-s" data-auto><option>Monday, 9 AM</option><option>Friday, 9 AM</option></select></label><label class="field">Survey closes<select id="ts-c" data-auto><option>Friday, 5 PM</option><option>Sunday, 5 PM</option></select></label></div>
+   <label class="field">Survey reminder for members<select id="ts-r" data-auto><option>Email on the day it goes out</option><option>Email the day before it closes</option><option>No reminder</option></select><span class="hint" style="font-weight:400">Everyone on the team gets this reminder. Members can't change it.</span></label>
+   <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:10px;gap:12px"><span class="sub">Deleting the team removes its goals, trainings and survey history.</span><button class="btn" style="color:var(--danger)" data-del="Product Design" data-kind="team">Delete team</button></div>
+   <div class="acts"><button class="btn p" data-x>Done</button></div></div>`;
+}
+function viewAllDialog(which){
+  let body;
+  if(which==="goal"||which==="value"){
+    body=[which].map(k=>goals.filter(g=>g.kind===k).map(g=>`<div class="row" style="padding:8px 0"><div class="grow"><div class="t">${g.t}</div><div class="sub">${g.d}</div></div><b style="font-variant-numeric:tabular-nums">${g.v.toFixed(1)}</b></div>`).join("")).join("");
+  } else {
+    body=trainings.map(([t,s])=>`<div class="row" style="padding:8px 0"><div class="grow"><div class="t">${t}</div><div class="sub">${s}</div></div></div>`).join("");
+  }
+  return `<div class="dialog" role="dialog" aria-modal="true" aria-label="All" style="width:560px;max-height:85%;overflow:auto">
+   <div style="display:flex;justify-content:space-between;align-items:center"><h4>All ${which==="goal"?"goals":which==="value"?"values":"trainings"}</h4><input placeholder="Search" style="font:inherit;font-size:14px;border:0;border-radius:20px;padding:8px 14px;background:var(--container);color:var(--ink)"></div>
+   <div>${body}</div><div class="acts"><button class="btn p" data-x>Close</button></div></div>`;
+}
+
+/* ---------- PROFILE ---------- */
+function profileManager(){
+  return frame("m","profile",`
+  <div class="w-head"><div><h3>Your profile</h3></div>${saveState}${P(1)}</div>
+  <div class="split"><div style="display:flex;flex-direction:column;gap:16px">
+   <div class="card"><div class="card-h"><h4>Contact info</h4><span class="sub">Shown on your team's survey ${P(2)}</span></div>
+    <div class="card-b"><label class="field">Name<input id="pm-n" value="Jordan Lee" data-auto></label>
+    ${[["Email","jordan@example.com",true],["Phone","(555) 201-4400",false],["Slack","@jordan",true]].map(([l,v,c],i)=>`<div style="display:grid;grid-template-columns:1fr auto;gap:12px;align-items:end"><label class="field">${l}<input id="pm-c${i}" value="${v}" data-auto></label><label class="check"><input type="checkbox" ${c?"checked":""} data-auto id="pm-x${i}"> Show on survey</label></div>`).join("")}
+    <div class="callout">Members see: <b>Email Jordan</b> and <b>Message Jordan on Slack</b> after they finish the survey.</div></div></div>
+   <div class="card"><div class="card-h"><h4>Teams and roles ${P(3)}</h4><button class="btn g">+ Create team</button></div>
+    ${[["Product Design","Manager"],["Launch squad","Member"]].map(([t,r])=>`<div class="row" data-row><div class="grow t">${t}</div><select class="btn" style="font-weight:400"><option>${r}</option><option>${r==="Manager"?"Member":"Manager"}</option></select><button class="btn icon" data-del="${t}" data-kind="${r==="Manager"?"team":"membership"}" aria-label="Remove">${trash}</button></div>`).join("")}</div>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:16px">
+   <div class="card"><div class="card-h"><h4>AI passcode</h4></div><div class="card-b"><span class="sub">Moved here from Team settings. Saved in this browser only.</span><button class="btn">Enter passcode</button></div></div>
+   <div class="card"><div class="card-h"><h4>Try the leave guard ${P(4)}</h4></div><div class="card-b"><span class="sub">Type in a field, then click this while it still says "Saving…".</span><button class="btn" data-leave>Back to Overview</button></div></div>
+  </div></div>`);
+}
+function profileMember(){
+  return frame("t","profile",`
+  <div class="w-head"><div><h3>Your profile</h3></div>${saveState}${P(1)}</div>
+  <div class="center" style="max-width:640px">
+   <div class="card"><div class="card-h"><h4>Your info ${P(2)}</h4></div><div class="card-b">
+    <div class="grid2"><label class="field">Name<input id="pt-n" value="Sam Ortiz" data-auto></label><label class="field">Email<input id="pt-e" value="sam@example.com" data-auto></label></div>
+    <label class="field">Phone (optional)<input id="pt-p" value="" placeholder="(555) 555-0100" data-auto></label></div></div>
+   <div class="card"><div class="card-h"><h4>Your teams ${P(3)}</h4></div>
+    ${[["Product Design","Manager: Jordan Lee"],["Launch squad","Manager: Avery Cole"]].map(([t,m])=>`<div class="row" data-row><div class="grow"><div class="t">${t}</div><div class="sub">${m}</div></div><button class="btn" data-del="${t}" data-kind="leave">Leave team</button></div>`).join("")}</div>
+   <div class="card"><div class="card-b" style="flex-direction:row;align-items:center;justify-content:space-between"><div><div class="t">Delete account</div><div class="sub">Removes your profile and past summaries for good.</div></div><button class="btn" style="color:var(--danger)" data-del="your account" data-kind="account">Delete account</button></div></div>
+   <button class="btn" data-leave style="align-self:flex-start">← Back to survey ${P(4)}</button>
+  </div>`);
+}
+
+/* ---------- SURVEY ---------- */
+function ratingRow(g,team){
+  const key=team+g.id;const v=S.seg[key];
+  return `<div class="row"><div class="grow"><div class="t">${g.t}</div><div class="sub">${g.kind==="goal"?"Goal":"Value"}</div></div><div class="seg" role="group" aria-label="${g.t}, 1 to 5">${[1,2,3,4,5].map(n=>`<button data-seg="${key}" data-v="${n}" aria-pressed="${v==n}" style="width:38px;font-weight:600;font-variant-numeric:tabular-nums">${n}</button>`).join("")}</div></div>`;
+}
+function howItWorks(){
+  return `<div class="explain">
+   <div><span class="n">1 · YOU</span><b>${lockSvg}Your words stay with you</b>AI turns your answers into a short summary. Your original answers aren't saved.</div>
+   <div><span class="n">2 · TEAM</span><b>Combined with teammates</b>Your summary joins everyone else's once 3 or more people respond.</div>
+   <div><span class="n">3 · MANAGER</span><b>Jordan sees the team view</b>On their Overview page, as one team summary and goal averages. Never who said what.</div></div>`;
+}
+function survey(){
+  const pd=goals.filter(g=>["g1","g2","g3","g4"].includes(g.id));const ls=[{id:"ls1",kind:"goal",t:"Hit the Feb 1 date"}];
+  return frame("t","survey",`
+  <div class="center svy" style="max-width:680px">
+   <div><span class="sub">Week of Nov 16 · closes Friday</span><h3 style="font-size:30px;margin-top:2px">Weekly survey</h3><p class="hint" style="margin:4px 0 0">About 3 minutes, all on one page. ${P(1)}</p></div>
+   <div class="callout">${lockSvg}<span>Anonymous. <a href="#" data-explain>How your answers reach Jordan</a> ${P(2)}</span></div>
+   <div class="card plain"><div class="card-h"><h4>This week</h4></div><div class="card-b">
+    <label class="field">What went well this week?<textarea id="sv-1"></textarea></label>
+    <label class="field">What could have gone better?<textarea id="sv-2"></textarea></label></div></div>
+   <div class="card plain"><div class="card-h"><div><h4>How did the team do? ${P(3)}</h4><small>Tap a number. 1 = not yet, 5 = consistently. Skip any you're unsure about.</small></div></div>
+    <div class="grp-h">Product Design</div>${pd.map(g=>ratingRow(g,"pd")).join("")}
+    <div class="grp-h">Launch squad</div>${ls.map(g=>ratingRow(g,"ls")).join("")}</div>
+   <div class="card plain"><div class="card-b"><label class="field">Anything else? <span class="sub" style="font-weight:400">Optional. Vent if you need to.</span><textarea id="sv-3"></textarea></label></div></div>
+   <div style="display:flex;gap:8px"><button class="btn lg grow" data-review>Review summary</button><button class="btn lg p grow" data-go="thanks">Submit survey</button></div>
+   <p class="hint">${P(4)} Dropped: "How much have you improved since last week?" It repeated the goal ratings.</p>
+  </div>`);
+}
+function reviewDialog(){
+  return `<div class="dialog svy" role="dialog" aria-modal="true" aria-label="Review before you send" style="width:640px;max-width:94%">
+   <h4 style="font-size:24px">Review before you send ${P(1)}</h4>
+   <div><div class="t" style="margin-bottom:6px">Your summary</div>
+    <p style="margin:0;color:var(--ink);border-left:3px solid var(--brand);padding:10px 14px;background:var(--surface);box-shadow:var(--shadow);border-radius:4px 12px 12px 4px">Design reviews felt faster this week. Handoffs to engineering were still unclear on two screens. Feedback in Tuesday's critique felt personal.</p>
+    <span class="sub">Only you see this version.</span></div>
+   <div><div class="t" style="margin-bottom:8px">What happens when you submit ${P(2)}</div>${howItWorks()}</div>
+   <div style="display:flex;gap:8px"><button class="btn lg grow" data-x>Edit answers</button><button class="btn lg p grow" data-go="thanks">Submit survey</button></div>
+  </div>`;
+}
+function explainDialog(){
+  return `<div class="dialog svy" role="dialog" aria-modal="true" aria-label="How your answers reach Jordan" style="width:640px;max-width:94%">
+   <h4 style="font-size:24px">How your answers reach Jordan</h4>${howItWorks()}
+   <div class="acts"><button class="btn p" data-x>Got it</button></div></div>`;
+}
+function openDialog(html){const o=overlay(html);o.querySelector(".dialog").scrollIntoView({block:"center"});return o}
+function thanks(){
+  return frame("t","survey",`
+  <div class="center svy" style="max-width:600px;text-align:center;align-items:center;padding-top:12px">
+   <span class="av" style="width:48px;height:48px;font-size:22px;background:var(--brand-soft);color:var(--brand)">✓</span>
+   <h3 style="font-size:30px">Thank you for completing the survey ${P(1)}</h3>
+   <p class="muted" style="margin:0;max-width:52ch">Your summary is in. Jordan will see it combined with your teammates' on Friday after the survey closes, never on its own.</p>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center">
+    <button class="btn lg p">View past trainings</button><button class="btn lg" data-go="profileT">Update profile</button><button class="btn lg">Close this window</button></div>
+   <div style="text-align:left;width:100%">${howItWorks()}</div>
+   <div class="card lift" style="width:100%;text-align:left"><div class="card-h"><div><h4>Need to talk with Jordan? ${P(2)}</h4><small>This isn't anonymous. Jordan will know it's you.</small></div></div>
+    <div class="card-b" style="flex-direction:row;gap:8px"><button class="btn grow">Email Jordan</button><button class="btn grow">Message on Slack</button></div></div>
+   <p class="hint">Next survey: Monday, Nov 23. We'll send you a reminder.</p>
+  </div>`);
+}
+
+/* ---------- notes ---------- */
+const NOTES={
+ overview:["Profile lives in the user menu at the top right. Click your name.","Three cards up top instead of four. The count-only tiles are gone.","Wins, friction and issues fold away behind one line. The top need and its action stay visible.","Long lists show 3 items, then \"Show 3 more\" at the bottom, three at a time. \"View all\" opens a popup with the full list and a search box."],
+ goals:["Goals and Values are large headings above their lists. Each list starts with 3. \"Show 3 more\" adds three at a time and can be clicked until the list ends. \"Show fewer\" folds it back.","\"View all goals\" and \"View all values\" sit right above each list, next to the Add button. Each opens a popup with the full list and a search box.","The gear opens Team settings: name, description, survey schedule, the survey reminder every member gets, and Delete team. It autosaves.","Undo and Redo sit in the header, plus Ctrl+Z, plus Undo on every \"Saved\" toast. Undo covers edits only: confirmed deletes are permanent. Edit opens an inline panel with an explicit Save."],
+ profileM:["No tab is highlighted on Profile. Only your name in the top bar is marked.","One \"Show on survey\" checkbox per contact method, with a preview of what members see.","Managers can change their role per team, create a team, or delete one (with confirmation).","Everything autosaves. Leaving while a change is still saving asks you first."],
+ profileT:["No tab is highlighted on Profile. Autosave and the leave guard work the same as for managers.","Members don't set reminders. Everyone gets the one the manager picks in Team settings.","Members can leave a team. It asks first and says they'd need a new invite to rejoin. Delete account works the same way, and both are permanent.","Type in a field, then click Back right away to see the guard."],
+ survey:["The daily check-in becomes one weekly page.","A link at the top explains where answers go, before anyone starts typing.","Back to 1 to 5 numbers, as tap buttons instead of a slider. Tap again to clear.","The separate \"improvement since last week\" question is dropped as redundant."],
+ review:["Review summary opens a popup over the survey, not a new page. Edit answers closes it and the answers are still there.","The same three-step explainer appears here, on the thank-you page, and in the \"How your answers reach Jordan\" popup."],
+ thanks:["Heading and buttons use your wording: View Past Trainings, Update Profile, Close this Window.","Manager contact buttons come from what the manager ticked \"Show on survey\" in their profile."]
+};
+
+/* ---------- render ---------- */
+const board=document.getElementById("board");
+function render(){
+  document.getElementById("logos").innerHTML=`<span class="grp" style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-right:4px">Logo options</span>`+Object.entries(LOGOS).map(([k,L])=>`<button data-logo="${k}" aria-pressed="${S.logo===k}">${k==="word"?`<b style="font-weight:700">Same<span style="color:var(--brand)">Page</span></b>`:L.svg}<span class="lbl">${L.name}</span></button>`).join("");
+  const s=S.screen;
+  const map={overview,goals:goalsPage,profileM:profileManager,profileT:profileMember,survey,review:survey,thanks};
+  board.innerHTML=map[s]();
+  if(s==="review")openDialog(reviewDialog());
+  document.querySelectorAll("[data-screen]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.screen===s));
+  document.getElementById("notes-title").textContent=document.querySelector(`[data-screen="${s}"]`).textContent;
+  document.getElementById("notes").innerHTML=NOTES[s].map((t,i)=>`<li>${P(i+1)}<span>${t}</span></li>`).join("");
+}
+
+/* ---------- interactions ---------- */
+let pending=false,saveTimer=null,toastTimer=null,undoStack=[];
+function overlay(html){board.querySelector(".scrim")?.remove();const o=document.createElement("div");o.className="scrim";o.innerHTML=html;board.appendChild(o);o.querySelector("button,input")?.focus();
+  o.addEventListener("click",ev=>{if(ev.target===o||ev.target.closest("[data-x]")){ev.stopPropagation();o.remove()}});return o}
+function toast(msg,undo){board.querySelector(".toast")?.remove();const t=document.createElement("div");t.className="toast";t.setAttribute("role","status");t.innerHTML=`<span>${msg}</span>${undo?'<button data-undo>Undo</button>':""}`;board.appendChild(t);clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.remove(),5000)}
+function setSave(state){board.querySelectorAll("#savebar").forEach(b=>{b.classList.toggle("saving",state==="saving");b.querySelector("#savetext").textContent=state==="saving"?"Saving…":"All changes saved"})}
+const delCopy={
+  goal:n=>[`Delete "${n}"?`,"This goal and its 8 weeks of ratings will be permanently deleted. Members stop seeing it in the survey.","Delete goal"],
+  value:n=>[`Delete "${n}"?`,"This value and its 8 weeks of ratings will be permanently deleted. Members stop seeing it in the survey.","Delete value"],
+  training:n=>[`Delete "${n}"?`,"The slides, speaker notes and discussion date will be permanently deleted. Members lose access if it was shared.","Delete training"],
+  team:n=>[`Delete the ${n} team?`,"All of its goals, values, trainings and survey history will be permanently deleted for everyone on the team.","Delete team"],
+  membership:n=>[`Leave ${n}?`,"You'll stop getting its survey. You'd need a new invite to rejoin.","Leave team"],
+  leave:n=>[`Leave ${n}?`,"You'll stop getting its survey and lose access to its trainings. You'd need a new invite to rejoin.","Leave team"],
+  account:()=>["Delete your account?","Your profile, team memberships and past summaries will be permanently deleted. This can't be undone.","Delete account"]};
+board.addEventListener("click",e=>{
+  const el=e.target.closest("button,a");if(!el||el.closest(".scrim")&&!el.dataset.del&&el.dataset.go===undefined)return;
+  if(el.tagName==="A")e.preventDefault();
+  if(el.hasAttribute("data-menu")){S.menu=!S.menu;render();return}
+  if(el.dataset.go!==undefined){if(!["overview","goals","profileM","profileT","survey","review","thanks"].includes(el.dataset.go)){toast("Not part of this wireframe");return}S.menu=false;S.screen=el.dataset.go;S.editing=false;render();return}
+  if(el.dataset.more){const k=el.dataset.more;S.more[k]=Math.min((S.more[k]||LIMIT)+3,+el.dataset.total);render();return}
+  if(el.dataset.less){S.more[el.dataset.less]=LIMIT;render();return}
+  if(el.hasAttribute("data-review")){openDialog(reviewDialog());return}
+  if(el.hasAttribute("data-explain")){openDialog(explainDialog());return}
+  if(el.dataset.viewall){overlay(viewAllDialog(el.dataset.viewall));return}
+  if(el.hasAttribute("data-settings")){overlay(teamSettingsDialog());return}
+  if(el.dataset.seg){S.seg[el.dataset.seg]=S.seg[el.dataset.seg]==el.dataset.v?undefined:el.dataset.v;el.parentElement.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",S.seg[el.dataset.seg]==b.dataset.v));return}
+  if(el.dataset.editgoal||el.dataset.add){S.editing=true;render();board.querySelector("#eg-t")?.focus();return}
+  if(el.hasAttribute("data-closeedit")){S.editing=false;render();return}
+  if(el.hasAttribute("data-saveedit")){S.editing=false;render();toast("Goal saved",true);undoStack.push(()=>toast("Goal change undone"));return}
+  if(el.hasAttribute("data-undo")||el.hasAttribute("data-undo-btn")){const f=undoStack.pop();board.querySelector(".toast")?.remove();if(f)f();else toast("Nothing to undo");return}
+  if(el.dataset.del){
+    e.stopPropagation();
+    const row=el.closest("[data-row]");const [h,p,a]=delCopy[el.dataset.kind](el.dataset.del);
+    const o=overlay(`<div class="dialog" role="alertdialog" aria-modal="true" aria-label="${h}"><h4>${h}</h4><p>${p}</p><div class="warn">This is permanent. It can't be undone.</div><div class="acts"><button class="btn" data-x>Cancel</button><button class="btn d" data-ok>${a}</button></div></div>`);
+    o.querySelector("[data-ok]").addEventListener("click",()=>{o.remove();if(row)row.remove();toast(`${el.dataset.kind==="account"?"Account":'"'+el.dataset.del+'"'} permanently deleted`)});
+    return}
+  if(el.hasAttribute("data-leave")){
+    if(!pending){toast("All changes were saved, so you can leave");return}
+    overlay(`<div class="dialog" role="alertdialog" aria-modal="true" aria-label="Leave without saving?"><h4>Your last change is still saving</h4><p>If you leave now, it may be lost. Stay a moment and it will finish saving.</p><div class="acts"><button class="btn" data-x>Leave anyway</button><button class="btn p" data-x>Stay on page</button></div></div>`);
+    return}
+});
+board.addEventListener("input",e=>{
+  const f=e.target;if(!f.matches("[data-auto]"))return;
+  if(f.dataset.prev===undefined)f.dataset.prev=f.defaultValue??"";
+  pending=true;setSave("saving");clearTimeout(saveTimer);
+  saveTimer=setTimeout(()=>{pending=false;setSave("saved");const prev=f.dataset.prev;const id=f.id;f.dataset.prev=f.value;
+    toast("Saved",true);undoStack.push(()=>{const x=board.querySelector("#"+id);if(x){if(x.type==="checkbox"){x.checked=!x.checked}else{x.value=prev;x.dataset.prev=prev}}toast("Change undone")});},2200);
+});
+board.addEventListener("change",e=>{if(e.target.matches("input[type=checkbox][data-auto],select[data-auto]"))e.target.dispatchEvent(new Event("input",{bubbles:true}))});
+document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key==="z"&&!e.target.matches("input,textarea")){const f=undoStack.pop();if(f){e.preventDefault();f()}}if(e.key==="Escape"){board.querySelector(".scrim")?.remove();if(S.menu){S.menu=false;render()}}});
+document.addEventListener("click",e=>{
+  const lg=e.target.closest("[data-logo]");if(lg){S.logo=lg.dataset.logo;render();return}
+  const s=e.target.closest("[data-screen]");if(s){S.screen=s.dataset.screen;S.menu=false;S.editing=false;render();return}
+  if(S.menu&&!e.target.closest(".user")){S.menu=false;render()}
+});
+render();
+})();
+</script>

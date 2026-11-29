@@ -1,229 +1,230 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { useStore } from "@/lib/store";
-import { formatDate, team, teamSummary, type Training } from "@/lib/data";
+import { formatDate, teamSummary, type Training } from "@/lib/data";
 import { downloadPptx } from "@/lib/pptx";
-import { btn, ButtonLink, PageBody, PageHeader, Panel, Stat, Tag } from "@/components/ui";
+import { btn, ButtonLink, ConfirmDelete, Modal, PageBody, PageHeader, Panel, ShowMore, Tag, useShowMore } from "@/components/ui";
 import { Icon } from "@/components/Icon";
 
 function status(t: Training) {
   if (t.status === "draft") return <Tag>Draft</Tag>;
-  if (t.status === "published") return <Tag tone="info">Scheduled</Tag>;
+  if (t.status === "published") return <Tag tone="info">Scheduled · {formatDate(t.discussionDate)}</Tag>;
   if (t.sharedWithTeam) return <Tag tone="good">Shared with team</Tag>;
   return <Tag tone="warn">Ready to share</Tag>;
 }
 
-export default function Dashboard() {
-  const { members, goals, trainings, checkInsToday, updateTraining } = useStore();
+export default function Overview() {
+  const { members, goals, trainings, responsesThisWeek, team, update } = useStore();
   const total = members.length;
-  const unlocked = checkInsToday >= 3;
+  const unlocked = responsesThisWeek >= 3;
   const next = trainings
     .filter((t) => t.status === "published" && t.discussionDate)
     .sort((a, b) => (a.discussionDate ?? "").localeCompare(b.discussionDate ?? ""))[0];
-  const shared = trainings.filter((t) => t.sharedWithTeam).length;
+  const rated = goals.filter((g) => !g.archived && g.history.length);
+  const lowest = [...rated].sort((a, b) => a.history[a.history.length - 1] - b.history[b.history.length - 1])[0];
+
+  if (!team.name) {
+    return (
+      <div className="mx-auto flex max-w-md flex-col items-center gap-4 px-4 py-20 text-center">
+        <h1 className="text-[2rem] font-medium">You don&apos;t have a team yet</h1>
+        <p className="text-base text-muted">Create one to set goals and send the weekly survey.</p>
+        <button
+          type="button"
+          className={btn.primary}
+          onClick={() => update((s) => ({ ...s, team: { ...s.team, name: "New team" } }))}
+        >
+          <Icon name="plus" size={18} />
+          Create team
+        </button>
+      </div>
+    );
+  }
 
   return (
     <>
       <PageHeader
         title={team.name}
-        meta={`Week of Nov 16 · ${total} members`}
+        meta="Week of Nov 16"
         actions={
           <ButtonLink href="/manager/training/new/">
-            <Icon name="plus" size={16} />
+            <Icon name="plus" size={18} />
             New training
           </ButtonLink>
         }
       />
       <PageBody>
-        <Panel bodyClassName="grid grid-cols-2 gap-px overflow-hidden rounded-md bg-line lg:grid-cols-4 [&>*]:bg-surface">
-          <div>
-            <Stat
-              label="Checked in today"
-              value={
-                <>
-                  {checkInsToday}
-                  <span className="text-lg font-normal text-muted"> / {total}</span>
-                </>
-              }
-              detail="Individual responses are never shown"
-            />
-            <div className="mx-5 mb-4 h-1.5 bg-[#e3e8ec]">
-              <div className="h-1.5 bg-brand" style={{ width: `${(checkInsToday / total) * 100}%` }} />
+        <div className="grid gap-4 md:grid-cols-3">
+          <div className="flex flex-col gap-2 rounded-2xl bg-surface p-5">
+            <span className="text-base text-muted">This week&apos;s survey</span>
+            <span className="text-[1.75rem] font-medium leading-tight">
+              {responsesThisWeek} <span className="text-lg font-normal text-muted">of {total} responded</span>
+            </span>
+            <div
+              role="progressbar"
+              aria-label="Survey responses"
+              aria-valuemin={0}
+              aria-valuemax={total}
+              aria-valuenow={responsesThisWeek}
+              className="h-2 overflow-hidden rounded-full bg-brand-soft"
+            >
+              <div className="h-2 rounded-full bg-accent" style={{ width: `${total ? (responsesThisWeek / total) * 100 : 0}%` }} />
             </div>
+            <span className="text-base text-muted">Closes {team.surveyCloses.replace(",", " at")}</span>
           </div>
-          <Stat
-            label="Weekly ratings"
-            value={
-              <>
-                7<span className="text-lg font-normal text-muted"> / {total}</span>
-              </>
-            }
-            detail="Goals and values rated this week"
-          />
-          <Stat
-            label="Next discussion"
-            value={<span className="text-xl">{next ? formatDate(next.discussionDate) : "None scheduled"}</span>}
-            detail={next ? `${next.topic} · ${next.minutes} min` : "Create a training to schedule one"}
-          />
-          <Stat label="Trainings shared" value={shared} detail="Visible to members after the discussion" />
-        </Panel>
-
-        <div className="grid gap-5 lg:grid-cols-3">
-          <Panel
-            className="lg:col-span-2"
-            title="Team summary"
-            subtitle={unlocked ? `Anonymous · ${checkInsToday} responses today · updated 3:00 PM` : "Anonymous"}
-            actions={
-              <span className="inline-flex items-center gap-1.5 text-xs text-muted">
-                <Icon name="lock" size={14} />
-                Shown at 3+ responses
-              </span>
-            }
-            bodyClassName=""
-          >
-            {unlocked ? (
-              <>
-                <div className="grid divide-y divide-line md:grid-cols-3 md:divide-x md:divide-y-0">
-                  <SummaryList title="Wins" color="bg-good" items={teamSummary.wins} />
-                  <SummaryList title="Friction" color="bg-warn" items={teamSummary.friction} />
-                  <SummaryList title="Issues raised" color="bg-info" items={teamSummary.issues} />
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-brand-wash px-5 py-3">
-                  <div className="text-sm">
-                    <span className="font-medium text-brand-ink">Top need this week:</span> {teamSummary.topNeed}
-                  </div>
-                  <ButtonLink href="/manager/training/new/" variant="outline">
-                    Build a training
-                  </ButtonLink>
-                </div>
-              </>
-            ) : (
-              <p className="px-5 py-8 text-sm text-muted">The summary appears once at least 3 members have checked in.</p>
-            )}
-          </Panel>
-
-          <Panel
-            title="Goals and values"
-            subtitle="Average weekly rating, out of 5"
-            actions={
-              <Link href="/manager/growth/" className={btn.ghost}>
-                Growth
-                <Icon name="chevronRight" size={16} />
-              </Link>
-            }
-            bodyClassName="divide-y divide-line"
-          >
-            {goals
-              .filter((g) => !g.archived)
-              .map((g) => {
-                const score = g.history[g.history.length - 1] ?? 0;
-                const prev = g.history[g.history.length - 2] ?? score;
-                const d = score - prev;
-                return (
-                  <div key={g.id} className="flex flex-col gap-2 px-5 py-3">
-                    <div className="flex items-baseline justify-between gap-3 text-sm">
-                      <span className="min-w-0">
-                        <span className="font-medium">{g.title}</span>
-                        <span className="ml-1.5 text-xs text-muted">{g.kind === "goal" ? "Goal" : "Value"}</span>
-                      </span>
-                      <span className="flex items-baseline gap-2">
-                        <span className={"text-xs " + (d > 0.05 ? "text-good" : d < -0.05 ? "text-warn" : "text-muted")}>
-                          {d > 0.05 ? `+${d.toFixed(1)}` : d < -0.05 ? d.toFixed(1) : "0.0"}
-                        </span>
-                        <strong className="font-semibold">{score ? score.toFixed(1) : "—"}</strong>
-                      </span>
-                    </div>
-                    <div className="h-1.5 bg-[#e3e8ec]">
-                      <div className="h-1.5 bg-brand" style={{ width: `${(score / 5) * 100}%` }} />
-                    </div>
-                  </div>
-                );
-              })}
-          </Panel>
+          <div className="flex flex-col gap-2 rounded-2xl bg-surface p-5">
+            <span className="text-base text-muted">Next discussion</span>
+            <span className="text-[1.4rem] font-medium leading-tight">{next ? formatDate(next.discussionDate) : "None scheduled"}</span>
+            <span className="text-base text-muted">{next ? `${next.topic} · ${next.minutes} min` : "Create a training to schedule one"}</span>
+          </div>
+          <div className="flex flex-col gap-2 rounded-2xl bg-surface p-5">
+            <span className="text-base text-muted">Lowest rated</span>
+            <span className="text-[1.4rem] font-medium leading-tight">{lowest ? lowest.title : "No ratings yet"}</span>
+            <span className="text-base text-muted">
+              {lowest && <>{lowest.history[lowest.history.length - 1].toFixed(1)} of 5 · </>}
+              <Link href="/manager/goals/">See Team Goals</Link>
+            </span>
+          </div>
         </div>
 
-        <Panel title="Trainings" subtitle="Members see a training after the discussion, once you share it" bodyClassName="relative overflow-x-auto">
-          <table className="w-full min-w-[680px] border-collapse text-sm">
-            <thead>
-              <tr className="bg-subtle text-left text-xs font-medium uppercase tracking-wide text-muted">
-                <th className="border-b border-line px-5 py-2.5 font-medium">Training</th>
-                <th className="border-b border-line px-3 py-2.5 font-medium">Status</th>
-                <th className="border-b border-line px-3 py-2.5 font-medium">Discussion</th>
-                <th className="border-b border-line px-3 py-2.5 font-medium">Length</th>
-                <th className="border-b border-line px-5 py-2.5 text-right font-medium">
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {trainings.map((t) => (
-                <tr key={t.id} className="hover:bg-subtle">
-                  <td className="border-b border-line px-5 py-3 font-medium">{t.topic}</td>
-                  <td className="border-b border-line px-3 py-3">{status(t)}</td>
-                  <td className="border-b border-line px-3 py-3 text-muted">{formatDate(t.discussionDate)}</td>
-                  <td className="border-b border-line px-3 py-3 text-muted">{t.minutes} min</td>
-                  <td className="border-b border-line px-5 py-2">
-                    <div className="flex items-center justify-end gap-1">
-                      {t.status === "published" && (
-                        <button
-                          type="button"
-                          className={btn.secondary}
-                          onClick={() => updateTraining(t.id, (x) => ({ ...x, status: "completed" }))}
-                        >
-                          Mark discussion done
-                        </button>
-                      )}
-                      {t.status === "completed" && !t.sharedWithTeam && (
-                        <button
-                          type="button"
-                          className={btn.primary}
-                          onClick={() => updateTraining(t.id, (x) => ({ ...x, sharedWithTeam: true }))}
-                        >
-                          Share with team
-                        </button>
-                      )}
-                      {t.status === "completed" && t.sharedWithTeam && (
-                        <button
-                          type="button"
-                          className={btn.ghost}
-                          onClick={() => updateTraining(t.id, (x) => ({ ...x, sharedWithTeam: false }))}
-                        >
-                          Stop sharing
-                        </button>
-                      )}
-                      <Link href={`/manager/training/edit/?id=${t.id}`} className={btn.ghost}>
-                        Edit
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={() => downloadPptx(t)}
-                        aria-label={`Download ${t.topic} as .pptx`}
-                        title="Download .pptx"
-                        className={btn.icon}
-                      >
-                        <Icon name="download" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <Panel
+          title="Team summary"
+          subtitle={unlocked ? `From ${responsesThisWeek} anonymous responses` : "Anonymous"}
+          actions={
+            <span className="inline-flex items-center gap-1.5 text-sm text-muted">
+              <Icon name="lock" size={16} />
+              Shown at 3+ responses
+            </span>
+          }
+          bodyClassName="flex flex-col gap-3 p-5 pt-3"
+        >
+          {unlocked ? (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-lg">
+                  <span className="font-medium">Top need this week:</span> {teamSummary.topNeed}
+                </p>
+                <ButtonLink href="/manager/training/new/" variant="secondary">
+                  Build a training
+                </ButtonLink>
+              </div>
+              <details className="group">
+                <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-full text-base font-medium text-brand">
+                  <Icon name="chevronRight" size={18} className="transition-transform group-open:rotate-90" />
+                  Show wins, friction and issues
+                </summary>
+                <div className="mt-2 grid gap-0.5 overflow-hidden rounded-xl md:grid-cols-3">
+                  <SummaryList title="Wins" items={teamSummary.wins} />
+                  <SummaryList title="Friction" items={teamSummary.friction} />
+                  <SummaryList title="Issues raised" items={teamSummary.issues} />
+                </div>
+              </details>
+            </>
+          ) : (
+            <p className="py-4 text-base text-muted">The summary appears once at least 3 members have responded.</p>
+          )}
         </Panel>
+
+        <TrainingsPanel />
       </PageBody>
     </>
   );
 }
 
-function SummaryList({ title, items, color }: { title: string; items: string[]; color: string }) {
+function TrainingsPanel() {
+  const { trainings, updateTraining, remove } = useStore();
+  const paging = useShowMore(trainings.length);
+  const [deleting, setDeleting] = useState<Training | null>(null);
+  const [viewAll, setViewAll] = useState(false);
+
   return (
-    <div className="px-5 py-4">
-      <h3 className="mb-2.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted">
-        <span aria-hidden="true" className={`h-2 w-2 ${color}`} />
-        {title}
-      </h3>
-      <ul className="flex flex-col gap-2 text-sm leading-relaxed">
+    <Panel
+      title="Trainings"
+      actions={
+        <button type="button" className={btn.ghost + " underline underline-offset-[3px]"} onClick={() => setViewAll(true)}>
+          View all trainings
+        </button>
+      }
+      bodyClassName="pt-3"
+    >
+      {trainings.length === 0 && <p className="px-5 pb-5 text-base text-muted">No trainings yet.</p>}
+      <ul>
+        {trainings.slice(0, paging.visible).map((t) => (
+          <li key={t.id} className="flex flex-wrap items-center gap-3 border-t-2 border-canvas px-5 py-3 first:border-t-0">
+            <span className="flex min-w-0 flex-[1_1_16rem] flex-col items-start gap-1">
+              <span className="text-lg font-medium">{t.topic}</span>
+              {status(t)}
+            </span>
+            <span className="flex flex-wrap items-center gap-1">
+              {t.status === "published" && (
+                <button type="button" className={btn.secondary} onClick={() => updateTraining(t.id, (x) => ({ ...x, status: "completed" }))}>
+                  Mark discussion done
+                </button>
+              )}
+              {t.status === "completed" && !t.sharedWithTeam && (
+                <button type="button" className={btn.primary} onClick={() => updateTraining(t.id, (x) => ({ ...x, sharedWithTeam: true }))}>
+                  Share with team
+                </button>
+              )}
+              {t.status === "completed" && t.sharedWithTeam && (
+                <button type="button" className={btn.ghost} onClick={() => updateTraining(t.id, (x) => ({ ...x, sharedWithTeam: false }))}>
+                  Stop sharing
+                </button>
+              )}
+              <Link href={`/manager/training/edit/?id=${t.id}`} className={btn.ghost} aria-label={`Edit ${t.topic}`}>
+                Edit
+              </Link>
+              <button type="button" onClick={() => downloadPptx(t)} aria-label={`Download ${t.topic} as PowerPoint`} title="Download .pptx" className={btn.icon}>
+                <Icon name="download" size={20} />
+              </button>
+              <button type="button" onClick={() => setDeleting(t)} aria-label={`Delete ${t.topic}`} title="Delete" className={btn.icon}>
+                <Icon name="trash" size={20} />
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <ShowMore more={paging.more} noun={["training", "trainings"]} onMore={paging.showMore} canFewer={paging.canFewer} onFewer={paging.showFewer} />
+
+      <Modal open={viewAll} onClose={() => setViewAll(false)} title="All trainings" wide>
+        <ul className="flex max-h-[60vh] flex-col overflow-y-auto rounded-2xl bg-surface">
+          {trainings.map((t) => (
+            <li key={t.id} className="flex flex-wrap items-center gap-3 border-t-2 border-canvas px-5 py-3 first:border-t-0">
+              <span className="min-w-0 flex-1 text-base font-medium">{t.topic}</span>
+              {status(t)}
+              <Link href={`/manager/training/edit/?id=${t.id}`} className={btn.ghost} aria-label={`Edit ${t.topic}`}>
+                Edit
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <button type="button" className={btn.primary + " self-end"} onClick={() => setViewAll(false)}>
+          Close
+        </button>
+      </Modal>
+
+      <ConfirmDelete
+        open={!!deleting}
+        title={`Delete "${deleting?.topic}"?`}
+        body="The slides, speaker notes and discussion date will be permanently deleted. Members lose access if it was shared."
+        action="Delete training"
+        onCancel={() => setDeleting(null)}
+        onConfirm={() => {
+          const t = deleting!;
+          setDeleting(null);
+          remove(`"${t.topic}" permanently deleted`, (s) => ({ ...s, trainings: s.trainings.filter((x) => x.id !== t.id) }));
+        }}
+      />
+    </Panel>
+  );
+}
+
+function SummaryList({ title, items }: { title: string; items: string[] }) {
+  return (
+    <div className="bg-canvas p-4">
+      <h3 className="mb-2 text-base font-medium">{title}</h3>
+      <ul className="flex list-disc flex-col gap-1.5 pl-5 text-base leading-relaxed">
         {items.map((x) => (
           <li key={x}>{x}</li>
         ))}

@@ -1,5 +1,5 @@
 // Sample data for the prototype. There is no database, so the team, its
-// goals, the team summary and past trainings are fixed sample data. The AI
+// goals, profiles, the team summary and past trainings are sample data. The AI
 // steps call Claude through src/lib/ai.tsx; the templates below are only
 // used as a fallback when the AI can't be reached.
 
@@ -45,10 +45,74 @@ export const weekLabels = ["Sep 28", "Oct 5", "Oct 12", "Oct 19", "Oct 26", "Nov
 
 export const initialGoals: Goal[] = [
   { id: "g1", kind: "goal", title: "Ship the Q1 launch", description: "Design handed off for every launch screen by Feb 1", history: [3.0, 3.1, 3.3, 3.2, 3.4, 3.5, 3.5, 3.6] },
+  { id: "g5", kind: "goal", title: "Launch design system v2", description: "Every product team using the new components by March", history: [2.6, 2.8, 2.9, 3.0, 3.0, 3.1, 3.1, 3.3] },
+  { id: "g6", kind: "goal", title: "Two-day review turnaround", description: "Design reviews answered within two working days", history: [2.7, 2.8, 2.9, 3.0, 3.1, 3.0, 3.0, 3.0] },
+  { id: "g7", kind: "goal", title: "Run user tests every sprint", description: "At least five sessions per two-week sprint", history: [3.0, 3.0, 2.9, 2.9, 2.8, 2.8, 2.8, 2.6] },
+  { id: "g8", kind: "goal", title: "Accessibility audit on every screen", description: "WCAG AA checks before handoff", history: [2.8, 2.8, 2.9, 2.9, 3.0, 3.0, 3.0, 3.1] },
   { id: "g2", kind: "core value", title: "Communicate openly", description: "Say what you think, early and kindly", history: [3.4, 3.3, 3.1, 3.0, 2.9, 3.0, 3.1, 3.1] },
   { id: "g3", kind: "core value", title: "Give useful feedback", description: "About the work, specific, and actionable", history: [3.2, 3.0, 2.6, 2.4, 2.5, 2.7, 2.8, 2.8] },
   { id: "g4", kind: "core value", title: "Own our work", description: "Follow through on what we commit to", history: [4.0, 4.1, 4.0, 4.2, 4.1, 4.2, 4.3, 4.2] },
+  { id: "g9", kind: "core value", title: "Assume good intent", description: "Read feedback as being about the work", history: [3.5, 3.5, 3.6, 3.6, 3.6, 3.7, 3.6, 3.7] },
+  { id: "g10", kind: "core value", title: "Protect focus time", description: "Keep meeting-free afternoons free", history: [2.9, 3.0, 3.0, 3.1, 3.1, 3.1, 3.1, 3.4] },
 ];
+
+export type TeamSetup = {
+  name: string;
+  description: string;
+  surveyOpens: string;
+  surveyCloses: string;
+  reminder: string;
+};
+
+export const initialTeamSetup: TeamSetup = {
+  name: "Product Design",
+  description: "Designers working on the Q1 launch and the design system.",
+  surveyOpens: "Monday, 9 AM",
+  surveyCloses: "Friday, 5 PM",
+  reminder: "Email on the day it opens",
+};
+
+export const surveyOpenOptions = ["Monday, 9 AM", "Tuesday, 9 AM", "Friday, 9 AM"];
+export const surveyCloseOptions = ["Thursday, 5 PM", "Friday, 5 PM", "Sunday, 5 PM"];
+export const reminderOptions = ["Email on the day it opens", "Email the day before it closes", "No reminder"];
+
+export type ManagerProfile = {
+  name: string;
+  email: string;
+  phone: string;
+  slack: string;
+  show: { email: boolean; phone: boolean; slack: boolean };
+  teams: { id: string; name: string; role: "Manager" | "Member" }[];
+};
+
+export const initialManagerProfile: ManagerProfile = {
+  name: "Jordan Lee",
+  email: "jordan@example.com",
+  phone: "(555) 201-4400",
+  slack: "https://example.slack.com/team/jordan",
+  show: { email: true, phone: false, slack: true },
+  teams: [
+    { id: "t1", name: "Product Design", role: "Manager" },
+    { id: "t2", name: "Launch squad", role: "Member" },
+  ],
+};
+
+export type MemberProfile = {
+  name: string;
+  email: string;
+  phone: string;
+  teams: { id: string; name: string; manager: string }[];
+};
+
+export const initialMemberProfile: MemberProfile = {
+  name: "Sam Ortiz",
+  email: "sam@example.com",
+  phone: "",
+  teams: [
+    { id: "t1", name: "Product Design", manager: "Jordan Lee" },
+    { id: "t2", name: "Launch squad", manager: "Avery Cole" },
+  ],
+};
 
 export const initialMembers: Member[] = [
   { id: "m1", name: "Alex Kim", status: "joined" },
@@ -171,6 +235,8 @@ export const initialTrainings: Training[] = [
   { id: "t1", topic: "Clean handoffs to engineering", minutes: 10, status: "completed", discussionDate: "2026-11-05", sharedWithTeam: true, slides: sampleDeck("Clean handoffs to engineering") },
   { id: "t2", topic: "Running better design reviews", minutes: 10, status: "completed", discussionDate: "2026-11-12", sharedWithTeam: false, slides: sampleDeck("Running better design reviews") },
   { id: "t3", topic: "Planning the launch week", minutes: 15, status: "published", discussionDate: "2026-11-26", sharedWithTeam: false, slides: sampleDeck("Planning the launch week") },
+  { id: "t4", topic: "Protecting focus time", minutes: 10, status: "completed", discussionDate: "2026-10-29", sharedWithTeam: true, slides: sampleDeck("Protecting focus time") },
+  { id: "t5", topic: "Giving feedback that lands", minutes: 10, status: "draft", sharedWithTeam: false, slides: sampleDeck("Giving feedback that lands") },
 ];
 
 export function formatDate(iso?: string) {

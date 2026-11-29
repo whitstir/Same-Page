@@ -54,10 +54,10 @@ function Editor() {
 
   if (!t) {
     return (
-      <main className="mx-auto max-w-xl px-4 py-12">
+      <div className="mx-auto max-w-xl px-4 py-12">
         <p>That training wasn&apos;t found.</p>
         <Link href="/manager/">Back to overview</Link>
-      </main>
+      </div>
     );
   }
 
@@ -187,7 +187,7 @@ function Editor() {
                 >
                   <span className="mt-0.5 w-4 text-right text-xs text-muted">{k + 1}</span>
                   <span className="flex min-w-0 flex-col gap-0.5">
-                    <span className="truncate text-[13px] font-medium">{s.title}</span>
+                    <span className="truncate text-sm font-medium">{s.title}</span>
                     <span className="text-xs text-muted">
                       {s.kind[0].toUpperCase() + s.kind.slice(1)} · {s.minutes} min
                     </span>
@@ -252,7 +252,7 @@ function Editor() {
 
               <div className="mx-auto grid w-full max-w-3xl gap-4 rounded-md border border-line bg-surface p-5 sm:grid-cols-[1fr_120px]">
                 <Field label="Title" value={slide.title} onChange={(v) => updateSlide(t.id, i, { title: v })} />
-                <label className="flex flex-col gap-1.5 text-[13px] font-medium">
+                <label className="flex flex-col gap-1.5 text-sm font-medium">
                   Minutes
                   <MinutesInput
                     key={`${t.id}-${i}`}
@@ -261,7 +261,7 @@ function Editor() {
                     className={inputCls + " font-normal"}
                   />
                 </label>
-                <label className="flex flex-col gap-1.5 text-[13px] font-medium sm:col-span-2">
+                <label className="flex flex-col gap-1.5 text-sm font-medium sm:col-span-2">
                   Bullet points, one per line
                   <textarea
                     rows={4}
@@ -275,7 +275,7 @@ function Editor() {
                   <Field label="Video title" value={slide.videoTitle ?? ""} onChange={(v) => updateSlide(t.id, i, { videoTitle: v || undefined })} />
                   <Field label="Video link (YouTube)" value={slide.videoUrl ?? ""} onChange={(v) => updateSlide(t.id, i, { videoUrl: v || undefined })} />
                 </div>
-                <label className="flex flex-col gap-1.5 text-[13px] font-medium sm:col-span-2">
+                <label className="flex flex-col gap-1.5 text-sm font-medium sm:col-span-2">
                   Speaker notes
                   <textarea
                     rows={3}
@@ -315,7 +315,7 @@ function Editor() {
                 </div>
               ) : (
                 <div key={k} className="flex flex-col gap-2 rounded-md border border-line bg-surface text-sm">
-                  <div className="border-b border-line px-3 py-2 text-[13px] font-medium">
+                  <div className="border-b border-line px-3 py-2 text-sm font-medium">
                     Slide {c.proposal ? c.proposal.slide + 1 : ""}: {c.text}
                   </div>
                   {c.proposal && (
@@ -394,7 +394,7 @@ function Editor() {
 
 function Field({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   return (
-    <label className="flex flex-col gap-1.5 text-[13px] font-medium">
+    <label className="flex flex-col gap-1.5 text-sm font-medium">
       {label}
       <input type="text" value={value} onChange={(e) => onChange(e.target.value)} className={inputCls + " font-normal"} />
     </label>

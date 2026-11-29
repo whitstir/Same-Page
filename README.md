@@ -4,14 +4,15 @@ A web app that helps teams resolve conflict and work on team goals through short
 
 ## Prototype
 
-The live site is a prototype of Prototype 1's screens: the member check-in (with Review summary), past trainings, and the manager dashboard, training wizard, slide editor, team growth and settings.
+The live site is a prototype of Prototype 1's screens: the member weekly survey (with Review summary), past trainings and profile, and the manager overview, training wizard, slide editor, Team Goals, members and profile.
 
-- **No database.** Everything is saved in each browser's localStorage. The team, its goals, the anonymous team summary, the growth chart and past trainings are sample data.
+- **No database.** Everything is saved in each browser's localStorage. The team, its goals, profiles, the anonymous team summary, the goal trends and past trainings are sample data.
+- **Accessibility.** Text colors meet WCAG AAA contrast (pairs are listed in `src/app/globals.css`), controls are at least 44px, and every page passes an axe-core scan for WCAG 2.2 A/AA/AAA and best practices.
 - **The AI steps are real** and call Claude:
-  - Check-in: summarizes the member's answers (only the summary is kept)
+  - Weekly survey: summarizes the member's answers (only the summary is kept)
   - New training: topic suggestions, subtopic plan, and the full slide deck with speaker notes, plus checked YouTube videos
   - Slide editor: "Revise with AI" side chat and "Regenerate this slide"
-- The team roll-up summary and the weekly growth note are still sample text, since there's no database to collect everyone's check-ins.
+- The team roll-up summary is still sample text, since there's no database to collect everyone's surveys.
 
 ## Stack
 
@@ -20,7 +21,7 @@ The live site is a prototype of Prototype 1's screens: the member check-in (with
 
 | AI job | Model |
 |---|---|
-| Check-in summary | Claude Haiku 5.5 |
+| Survey summary | Claude Haiku 5.5 |
 | Topics, subtopics, slide revisions, YouTube search | Claude Sonnet 5.5 |
 | Slide deck | Claude Opus 5.5 |
 

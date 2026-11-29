@@ -1,27 +1,32 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Sans } from "next/font/google";
+import { Roboto } from "next/font/google";
 import "./globals.css";
 import { StoreProvider } from "@/lib/store";
 import { TopNav } from "@/components/Nav";
 import { AiProvider } from "@/lib/ai";
 
-const plex = IBM_Plex_Sans({ variable: "--font-plex", subsets: ["latin"], weight: ["400", "500", "600", "700"] });
+const roboto = Roboto({ variable: "--font-roboto", subsets: ["latin"], weight: ["400", "500", "700"] });
 
 export const metadata: Metadata = {
   title: "SamePage",
-  description: "Team check-ins, discussion trainings and growth tracking",
+  description: "Weekly team surveys, discussion trainings and team goals",
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#10262f" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#ffffff" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body className={`${plex.variable} antialiased`}>
+      <body className={`${roboto.variable} antialiased`}>
+        <a href="#content" className="skip-link">
+          Skip to main content
+        </a>
         <StoreProvider>
           <AiProvider>
             <TopNav />
-            <div className="pb-24 md:pb-12">{children}</div>
+            <main id="content" tabIndex={-1} className="pb-28 outline-none md:pb-12">
+              {children}
+            </main>
           </AiProvider>
         </StoreProvider>
       </body>
