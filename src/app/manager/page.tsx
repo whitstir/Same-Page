@@ -82,6 +82,12 @@ export default function Overview() {
           <div className="flex flex-col gap-2 rounded-2xl bg-surface p-5">
             <span className="text-base text-muted">Lowest rated</span>
             <span className="text-[1.4rem] font-medium leading-tight">{lowest ? lowest.title : "No ratings yet"}</span>
+            {lowest && (
+              // Same Goal (blue) / Value (purple) label as the survey and Team Goals.
+              <span className={"-mt-1 text-sm font-medium " + (lowest.kind === "goal" ? "text-brand" : "text-value")}>
+                {lowest.kind === "goal" ? "Goal" : "Value"}
+              </span>
+            )}
             <span className="text-base text-muted">
               {lowest && <>{lowest.history[lowest.history.length - 1].toFixed(1)} of 5 · </>}
               <Link href="/manager/goals/">See Team Goals</Link>
