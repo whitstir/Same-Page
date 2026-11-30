@@ -132,7 +132,7 @@ function TeamsPanel() {
       <ul>
         {p.teams.map((t) => (
           <li key={t.id} className="flex flex-wrap items-center gap-3 border-t-2 border-canvas px-5 py-3 first:border-t-0">
-            <span className="min-w-0 flex-1 text-lg font-medium">{t.name}</span>
+            <span className="min-w-0 flex-1 text-h4 font-medium">{t.name}</span>
             <label className="sr-only" htmlFor={`role-${t.id}`}>
               Your role on {t.name}
             </label>

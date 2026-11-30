@@ -96,7 +96,7 @@ export default function SurveyPage() {
     return (
       <div className="mx-auto flex min-h-[calc(100vh-160px)] max-w-md flex-col items-center justify-center gap-3 px-4 text-center">
         <Icon name="checkCircle" size={44} className="text-brand" />
-        <h1 className="text-2xl font-medium">You&apos;ve completed this week&apos;s survey</h1>
+        <h1 className="text-h2 font-medium">You&apos;ve completed this week&apos;s survey</h1>
         <p className="text-base text-muted">The next one opens {team.surveyOpens.replace(",", " at")}.</p>
         <ButtonLink href="/trainings/" variant="secondary" className="mt-2">
           View past trainings
@@ -127,7 +127,7 @@ export default function SurveyPage() {
     <div className="mx-auto flex max-w-2xl flex-col gap-10 px-4 py-8">
       <div className="flex flex-col gap-1">
         <p className="text-base text-muted">Week of Nov 16 · closes {team.surveyCloses.replace(",", " at")}</p>
-        <h1 className="text-[2rem] font-medium leading-tight tracking-tight">Weekly survey</h1>
+        <h1 className="text-h1 font-medium leading-tight tracking-tight">Weekly survey</h1>
         <p className="text-base text-muted">About 3 minutes.</p>
       </div>
 
@@ -140,7 +140,7 @@ export default function SurveyPage() {
       </p>
 
       <section aria-labelledby="s-week" className="flex flex-col gap-5">
-        <h2 id="s-week" className="text-[1.4rem] font-medium">
+        <h2 id="s-week" className="text-h2 font-medium">
           This week
         </h2>
         <TextQuestion id="q-well" label="What went well this week?" value={survey.wentWell} onChange={(v) => set({ wentWell: v })} />
@@ -149,7 +149,7 @@ export default function SurveyPage() {
 
       <section aria-labelledby="s-team" className="flex flex-col gap-4">
         <div>
-          <h2 id="s-team" className="text-[1.4rem] font-medium">
+          <h2 id="s-team" className="text-h2 font-medium">
             How did the team do?
           </h2>
           <p className="text-base text-muted">Tap a number. 1 = not yet, 5 = consistently. Skip any you&apos;re unsure about.</p>
@@ -195,12 +195,12 @@ export default function SurveyPage() {
 
       <Modal open={reviewing} onClose={() => setReviewing(false)} title="Review before you send" wide>
         <div className="flex flex-col gap-2">
-          <h3 className="text-lg font-medium">Your summary</h3>
+          <h3 className="text-h4 font-medium">Your summary</h3>
           <p className="rounded-xl border-l-4 border-brand bg-canvas px-4 py-3 text-base leading-relaxed shadow-[0_1px_3px_rgba(60,64,67,0.25),0_1px_8px_rgba(60,64,67,0.12)]">{analysis?.result.memberSummary}</p>
           <p className="text-sm text-muted">Only you see this version.</p>
         </div>
         <div className="flex flex-col gap-2">
-          <h3 className="text-lg font-medium">What happens when you submit</h3>
+          <h3 className="text-h4 font-medium">What happens when you submit</h3>
           <HowAnswersAreUsed manager={manager} />
         </div>
         <div className="flex flex-col gap-2 sm:flex-row">
@@ -233,7 +233,7 @@ function TextQuestion({
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <label htmlFor={id} className="text-lg font-medium">
+      <label htmlFor={id} className="text-h4 font-medium">
         {label}
       </label>
       {hint && (
@@ -266,7 +266,7 @@ function TeamRatings({
 }) {
   return (
     <div role="group" aria-label={name} className="rounded-2xl bg-canvas p-5 shadow-[0_1px_3px_rgba(60,64,67,0.25),0_1px_8px_rgba(60,64,67,0.12)]">
-      <h3 className="pb-1 text-lg font-medium">{name}</h3>
+      <h3 className="pb-1 text-h4 font-medium">{name}</h3>
       <ul className="flex flex-col">
         {goals.map((g) => (
           <li key={g.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-3">

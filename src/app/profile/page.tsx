@@ -66,7 +66,7 @@ export default function MemberProfilePage() {
               {p.teams.map((t) => (
                 <li key={t.id} className="flex flex-wrap items-center gap-3 border-t-2 border-canvas px-5 py-3 first:border-t-0">
                   <span className="min-w-0 flex-1">
-                    <span className="block text-lg font-medium">{t.name}</span>
+                    <span className="block text-h4 font-medium">{t.name}</span>
                     <span className="block text-base text-muted">Manager: {t.manager}</span>
                   </span>
                   <button type="button" className={btn.dangerText} onClick={() => setLeaving(t)}>
@@ -80,7 +80,7 @@ export default function MemberProfilePage() {
 
         <Panel bodyClassName="flex flex-wrap items-center justify-between gap-3 p-5">
           <div>
-            <h2 className="text-xl font-medium">Delete account</h2>
+            <h2 className="text-h3 font-medium">Delete account</h2>
             <p className="text-base text-muted">Removes your profile, team memberships and past summaries.</p>
           </div>
           <button type="button" className={btn.dangerText} onClick={() => setDeletingAccount(true)}>
