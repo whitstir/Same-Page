@@ -21,6 +21,9 @@ export default function SurveyPage() {
   const [explaining, setExplaining] = useState(false);
   const [busy, setBusy] = useState<"review" | "submit" | null>(null);
   const [error, setError] = useState("");
+  // Every goal and value needs a rating; after a submit with gaps, the
+  // unrated ones are marked so they're easy to find.
+  const [showMissing, setShowMissing] = useState(false);
   // The analysis and the exact answers it was made from, so an unchanged
   // survey isn't sent to the AI twice.
   const [analysis, setAnalysis] = useState<{ key: string; result: CheckInAnalysis } | null>(null);
@@ -70,6 +73,13 @@ export default function SurveyPage() {
 
   const submit = async () => {
     setError("");
+    const unrated = [...activeGoals, ...otherTeamGoals].filter((g) => survey.ratings[g.id] == null);
+    if (unrated.length) {
+      setReviewing(false);
+      setShowMissing(true);
+      document.getElementById(`row-${unrated[0].id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
     setBusy("submit");
     // The answers go to the AI once; only its summary and the numeric
     // ratings are kept. If the AI can't be reached, the answers stay here so
@@ -107,6 +117,7 @@ export default function SurveyPage() {
 
   // Progress counts the required parts only: the two written questions and every rating.
   const ratingIds = [...activeGoals, ...otherTeamGoals].map((g) => g.id);
+  const unratedCount = ratingIds.filter((id) => survey.ratings[id] == null).length;
   const required = 2 + ratingIds.length;
   const answered =
     (survey.wentWell.trim() ? 1 : 0) + (survey.couldBeBetter.trim() ? 1 : 0) + ratingIds.filter((id) => survey.ratings[id] != null).length;
@@ -150,12 +161,12 @@ export default function SurveyPage() {
       <section aria-labelledby="s-team" className="flex flex-col gap-4">
         <div>
           <h2 id="s-team" className="text-h2 font-medium">
-            How did the team do?
+            How do you think the team is doing on these?
           </h2>
-          <p className="text-base text-muted">Tap a number. 1 = not yet, 5 = consistently. Skip any you&apos;re unsure about.</p>
+          <p className="text-base text-muted">Rate every one from 1 to 5. 1 = terrible, 5 = fantastic.</p>
         </div>
-        <TeamRatings name={team.name} goals={activeGoals} ratings={survey.ratings} onRate={rate} />
-        <TeamRatings name="Launch squad" goals={otherTeamGoals} ratings={survey.ratings} onRate={rate} />
+        <TeamRatings name={team.name} goals={activeGoals} ratings={survey.ratings} onRate={rate} showMissing={showMissing} />
+        <TeamRatings name="Launch squad" goals={otherTeamGoals} ratings={survey.ratings} onRate={rate} showMissing={showMissing} />
       </section>
 
       <section aria-label="Anything else">
@@ -169,6 +180,11 @@ export default function SurveyPage() {
       </section>
 
       <div className="flex flex-col gap-3">
+        {showMissing && unratedCount > 0 && (
+          <p role="alert" className="rounded-xl bg-danger-soft p-4 text-base text-danger">
+            Please rate every goal and value before you submit. {unratedCount} still {unratedCount === 1 ? "needs" : "need"} a rating.
+          </p>
+        )}
         {error && (
           <p role="alert" className="rounded-xl bg-danger-soft p-4 text-base text-danger">
             {error} Your answers are still here.
@@ -258,11 +274,13 @@ function TeamRatings({
   goals,
   ratings,
   onRate,
+  showMissing,
 }: {
   name: string;
   goals: Goal[];
   ratings: Record<string, number>;
   onRate: (id: string, n: number) => void;
+  showMissing: boolean;
 }) {
   return (
     // The team name sits just above the card, like Panel titles elsewhere.
@@ -271,12 +289,17 @@ function TeamRatings({
       <div className="rounded-2xl bg-canvas px-5 py-2 shadow-[0_1px_3px_rgba(60,64,67,0.25),0_1px_8px_rgba(60,64,67,0.12)]">
       <ul className="flex flex-col">
         {goals.map((g) => (
-          <li key={g.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-3 first:border-t-0">
+          <li key={g.id} id={`row-${g.id}`} className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-3 first:border-t-0">
             <span className="min-w-0">
               <span className="block text-base font-medium" id={`r-${g.id}`}>
                 {g.title}
               </span>
               <span className={"block text-sm font-medium " + (g.kind === "goal" ? "text-brand" : "text-value")}>{g.kind === "goal" ? "Goal" : "Value"}</span>
+              {showMissing && ratings[g.id] == null && (
+                <span className="mt-0.5 block text-sm font-medium text-danger">
+                  Needs a rating
+                </span>
+              )}
             </span>
             <span role="group" aria-labelledby={`r-${g.id}`} className="flex gap-1.5">
               {[1, 2, 3, 4, 5].map((n) => {

@@ -130,7 +130,10 @@ export default function Overview() {
               <PastWeeks />
             </>
           ) : (
-            <p className="py-4 text-base text-muted">The summary appears once at least 3 members have responded.</p>
+            <>
+              <LockedSummary responses={responsesThisWeek} />
+              <PastWeeks />
+            </>
           )}
         </Panel>
 
@@ -275,5 +278,40 @@ function PastWeeks() {
       </ul>
       <ShowMore more={paging.more} noun={["week", "weeks"]} onMore={paging.showMore} canFewer={paging.canFewer} onFewer={paging.showFewer} />
     </section>
+  );
+}
+
+// Shown in place of this week's summary until enough members respond. The
+// shapes behind the overlay are placeholders, never the real answers, so a
+// low count can't leak anything.
+function LockedSummary({ responses, needed = 3 }: { responses: number; needed?: number }) {
+  const left = Math.max(needed - responses, 0);
+  return (
+    <div className="relative min-h-56 overflow-hidden rounded-xl">
+      <div aria-hidden="true" className="flex flex-col gap-3 py-2 opacity-60 blur-[3px] select-none">
+        <div className="flex items-center justify-between gap-3">
+          <div className="h-5 w-2/3 rounded-full bg-subtle" />
+          <div className="h-11 w-40 rounded-full bg-brand-soft" />
+        </div>
+        <div className="h-4 w-1/3 rounded-full bg-subtle" />
+        <div className="grid gap-2 md:grid-cols-3">
+          <div className="h-20 rounded-xl bg-canvas" />
+          <div className="h-20 rounded-xl bg-canvas" />
+          <div className="h-20 rounded-xl bg-canvas" />
+        </div>
+      </div>
+      <div className="absolute inset-0 flex items-center justify-center p-4">
+        <div role="status" className="flex max-w-md flex-col items-center gap-2 rounded-2xl bg-canvas px-6 py-5 text-center shadow-[0_1px_3px_rgba(60,64,67,0.25),0_4px_12px_rgba(60,64,67,0.15)]">
+          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-soft text-brand-ink">
+            <Icon name="lock" size={22} />
+          </span>
+          <p className="text-h4 font-medium">Needs more responses</p>
+          <p className="text-base text-muted">
+            This week&apos;s summary unlocks once at least {needed} members respond, so no one&apos;s answers can be singled out.{" "}
+            {responses} so far, {left} more to go.
+          </p>
+        </div>
+      </div>
+    </div>
   );
 }
