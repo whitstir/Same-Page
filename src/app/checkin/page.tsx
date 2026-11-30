@@ -288,7 +288,7 @@ function TeamRatings({
                     onClick={() => onRate(g.id, n)}
                     className={
                       "h-11 w-11 rounded-full text-base font-medium transition-colors " +
-                      (on ? "bg-pop text-pop-ink" : "bg-brand-soft text-brand-ink hover:bg-[#c2d7f7]")
+                      (on ? "border-[3px] border-pop bg-canvas text-ink" : "bg-brand-soft text-brand-ink hover:bg-[#c2d7f7]")
                     }
                   >
                     {n}

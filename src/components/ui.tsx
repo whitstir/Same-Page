@@ -7,8 +7,8 @@ import { Icon, type IconName } from "./Icon";
 const base =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-base font-medium no-underline transition-colors disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap";
 export const btn = {
-  // Main actions: warm orange with dark text (7:1), so they stand out from the blue.
-  primary: `${base} bg-pop text-pop-ink hover:bg-pop-hover hover:text-pop-ink`,
+  // Main actions: warm orange with bold white text, so they stand out from the blue.
+  primary: `${base.replace("font-medium", "font-bold")} bg-pop text-pop-ink hover:bg-pop-hover hover:text-pop-ink`,
   // Tonal: light blue fill, no outline.
   secondary: `${base} bg-brand-soft text-brand-ink hover:bg-[#c2d7f7] hover:text-brand-ink`,
   outline: `${base} bg-brand-soft text-brand-ink hover:bg-[#c2d7f7] hover:text-brand-ink`,
@@ -21,7 +21,7 @@ export const btn = {
 // Compact buttons for tight spaces (the AI side panel).
 const smallBase = base.replace("min-h-11", "min-h-8").replace("gap-2", "gap-1.5").replace("px-5", "px-3").replace("text-base", "text-sm");
 export const btnSm = {
-  primary: btn.primary.replace(base, smallBase),
+  primary: btn.primary.replace(base.replace("font-medium", "font-bold"), smallBase.replace("font-medium", "font-bold")),
   secondary: btn.secondary.replace(base, smallBase),
 };
 
