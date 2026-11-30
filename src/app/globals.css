@@ -8,7 +8,7 @@
   ink on canvas 16.5:1, ink on surface 14.9:1, muted on canvas 9.4:1,
   muted on surface 8.5:1, muted on subtle 7.7:1, brand on canvas 9.1:1,
   brand on surface 8.3:1, brand on brand-soft 7.0:1, white on brand 9.1:1,
-  brand-ink on brand-soft 9.9:1, good on good-soft 7.3:1,
+  brand-ink on brand-soft 9.9:1, ink on pop (orange) 7.0:1, ink on pop-hover 8.0:1, good on good-soft 7.3:1,
   warn on warn-soft 7.3:1, danger on danger-soft 7.2:1, white on danger 9.1:1.
   Non-text: field borders (line-strong) are a soft gray by design (about 2:1),
   so fields also rely on their white fill and labels; chart lines (accent) 5.8:1 on surface; focus ring 9.1:1.
@@ -28,6 +28,12 @@
   --color-brand-soft: #d3e3fd; /* tonal buttons, selected chips */
   --color-brand-wash: #e8f0fe;
   --color-accent: #0b57d0; /* charts, progress bars (non-text) */
+
+  /* Warm orange accent: the complement to the blue, used sparingly so it pops.
+     Main actions (primary buttons) and selected ratings. Text on it is ink, never white. */
+  --color-pop: #ff8a3d;
+  --color-pop-hover: #ff9e5a;
+  --color-pop-ink: #1f1f1f;
 
   /* Goals use the blue above; values use purple so the two never look alike. */
   --color-value: #5e2a84; /* value text, 10:1 on white */
