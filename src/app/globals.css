@@ -56,6 +56,7 @@
   --color-danger-soft: #f9dedc;
 
   --font-sans: var(--font-roboto), "Helvetica Neue", Arial, sans-serif;
+  --font-logo: var(--font-lexend), var(--font-roboto), sans-serif; /* SamePage wordmark only */
 
   /* Body text one step smaller than the 18px root; headings keep their sizes. */
   --text-base: 0.8889rem; /* 16px */
