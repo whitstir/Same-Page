@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { emptySurvey, useStore, type Survey } from "@/lib/store";
 import { aiErrorMessage, AiCancelled, useAI, type CheckInAnalysis } from "@/lib/ai";
-import type { Goal } from "@/lib/data";
+import { currentWeekStart, formatWeek, type Goal } from "@/lib/data";
 import { btn, ButtonLink, inputCls, Modal } from "@/components/ui";
 import { Icon } from "@/components/Icon";
 import { AiWait } from "@/components/AiWait";
@@ -137,7 +137,7 @@ export default function SurveyPage() {
     </div>
     <div className="mx-auto flex max-w-2xl flex-col gap-10 px-4 py-8">
       <div className="flex flex-col gap-1">
-        <p className="text-base text-muted">Week of Nov 16 · closes {team.surveyCloses.replace(",", " at")}</p>
+        <p className="text-base text-muted">Week of {formatWeek(currentWeekStart)} · closes {team.surveyCloses.replace(",", " at")}</p>
         <h1 className="text-h1 font-medium leading-tight tracking-tight">Weekly survey</h1>
         <p className="text-base text-muted">About 3 minutes.</p>
       </div>

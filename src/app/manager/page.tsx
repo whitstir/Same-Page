@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
-import { formatDate, teamSummary, weeklySummaries, type Training } from "@/lib/data";
+import { currentWeekStart, formatDate, formatWeek, teamSummary, weeklySummaries, type Training } from "@/lib/data";
 import { deleteDeck, downloadTraining } from "@/lib/deckStore";
 import { btn, ButtonLink, ConfirmDelete, Modal, PageBody, PageHeader, Panel, ShowMore, Tag, useShowMore } from "@/components/ui";
 import { Icon } from "@/components/Icon";
@@ -47,7 +47,7 @@ export default function Overview() {
     <>
       <PageHeader
         title={team.name}
-        meta="Week of Nov 16"
+        meta={`Week of ${formatWeek(currentWeekStart)}`}
         actions={
           <ButtonLink href="/manager/training/new/">
             <Icon name="plus" size={18} />
@@ -252,7 +252,7 @@ function PastWeeks() {
       <ul className="flex flex-col overflow-hidden rounded-xl">
         {past.slice(0, paging.visible).map((w) => (
           <li key={w.week} className="border-t-2 border-surface bg-canvas px-4 py-3 first:border-t-0">
-            <p className="text-sm text-muted">Week of {w.week}</p>
+            <p className="text-sm text-muted">Week of {formatWeek(w.week)}</p>
             <p className="text-base">
               <span className="font-medium">Top need:</span> {w.topNeed}
             </p>

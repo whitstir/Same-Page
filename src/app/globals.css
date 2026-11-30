@@ -8,7 +8,7 @@
   ink on canvas 16.5:1, ink on surface 14.9:1, muted on canvas 9.4:1,
   muted on surface 8.5:1, muted on subtle 7.7:1, brand on canvas 9.1:1,
   brand on surface 8.3:1, brand on brand-soft 7.0:1, white on brand 9.1:1,
-  brand-ink on brand-soft 9.9:1, white on pop (orange) 5.2:1 (AA; bold), white on pop-hover 7.3:1, good on good-soft 7.3:1,
+  brand-ink on brand-soft 9.9:1, white on pop (orange) 4.6:1 (AA; bold), white on pop-hover 6.5:1, good on good-soft 7.3:1,
   warn on warn-soft 7.3:1, danger on danger-soft 7.2:1, white on danger 9.1:1.
   Non-text: field borders (line-strong) are a soft gray by design (about 2:1),
   so fields also rely on their white fill and labels; chart lines (accent) 5.8:1 on surface; focus ring 9.1:1.
@@ -32,8 +32,8 @@
   /* Warm orange accent: the complement to the blue, used sparingly so it pops.
      Main actions (primary buttons) take an orange fill with bold white text;
      a selected rating is white with an orange outline. */
-  --color-pop: #c2410c; /* white text on it 5.2:1; as an outline on white 5.2:1 */
-  --color-pop-hover: #9a3412; /* white text on it 7.3:1 */
+  --color-pop: #c05600; /* pumpkin, kept clear of the error red; white text on it 4.6:1, as an outline on white 4.6:1 */
+  --color-pop-hover: #9a4500; /* white text on it 6.5:1 */
   --color-pop-ink: #ffffff;
 
   /* Goals use the blue above; values use purple so the two never look alike. */
