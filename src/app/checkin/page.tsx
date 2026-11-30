@@ -265,11 +265,13 @@ function TeamRatings({
   onRate: (id: string, n: number) => void;
 }) {
   return (
-    <div role="group" aria-label={name} className="rounded-2xl bg-canvas p-5 shadow-[0_1px_3px_rgba(60,64,67,0.25),0_1px_8px_rgba(60,64,67,0.12)]">
-      <h3 className="pb-1 text-h4 font-medium">{name}</h3>
+    // The team name sits just above the card, like Panel titles elsewhere.
+    <div role="group" aria-label={name} className="flex flex-col gap-2">
+      <h3 className="px-1 text-h4 font-medium">{name}</h3>
+      <div className="rounded-2xl bg-canvas px-5 py-2 shadow-[0_1px_3px_rgba(60,64,67,0.25),0_1px_8px_rgba(60,64,67,0.12)]">
       <ul className="flex flex-col">
         {goals.map((g) => (
-          <li key={g.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-3">
+          <li key={g.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-3 first:border-t-0">
             <span className="min-w-0">
               <span className="block text-base font-medium" id={`r-${g.id}`}>
                 {g.title}
@@ -299,6 +301,7 @@ function TeamRatings({
           </li>
         ))}
       </ul>
+      </div>
     </div>
   );
 }

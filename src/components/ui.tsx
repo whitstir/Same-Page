@@ -7,8 +7,8 @@ import { Icon, type IconName } from "./Icon";
 const base =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-base font-medium no-underline transition-colors disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap";
 export const btn = {
-  // Main actions: warm orange with bold white text, so they stand out from the blue.
-  primary: `${base.replace("font-medium", "font-bold")} bg-pop text-pop-ink hover:bg-pop-hover hover:text-pop-ink`,
+  // Main actions: warm orange with bold white text (icons drawn heavier to match).
+  primary: `${base.replace("font-medium", "font-bold")} bg-pop text-pop-ink [&_svg]:stroke-[2.6] hover:bg-pop-hover hover:text-pop-ink`,
   // Tonal: light blue fill, no outline.
   secondary: `${base} bg-brand-soft text-brand-ink hover:bg-[#c2d7f7] hover:text-brand-ink`,
   outline: `${base} bg-brand-soft text-brand-ink hover:bg-[#c2d7f7] hover:text-brand-ink`,
