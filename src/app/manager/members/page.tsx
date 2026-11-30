@@ -31,7 +31,7 @@ export default function MembersPage() {
     <>
       <PageHeader title="Members" meta={`${team.name} · ${members.length + 1} people`} />
       <PageBody>
-        <Panel title="Invite people" bodyClassName="flex flex-wrap items-end gap-3 p-5 pt-3">
+        <Panel title="Invite people" bodyClassName="flex flex-wrap items-end gap-3 p-5">
           <label className="flex min-w-0 flex-[1_1_18rem] flex-col gap-1.5 text-sm font-medium" htmlFor="invite-emails">
             Email addresses, separated by commas
             <input
@@ -69,7 +69,7 @@ export default function MembersPage() {
               View all members
             </button>
           }
-          bodyClassName="pt-3"
+          bodyClassName=""
         >
           <ul>
             <ManagerRow name={managerProfile.name} />

@@ -27,7 +27,7 @@ export default function MemberProfilePage() {
     <>
       <PageHeader title="Your profile" actions={<SaveStatus saving={auto.saving} />} narrow />
       <PageBody narrow>
-        <Panel title="Your info" bodyClassName="flex flex-col gap-4 p-5 pt-3">
+        <Panel title="Your info" bodyClassName="flex flex-col gap-4 p-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <label className={field} htmlFor="mp-name">
               Name
@@ -58,9 +58,9 @@ export default function MemberProfilePage() {
           </label>
         </Panel>
 
-        <Panel title="Your teams" bodyClassName="pt-3">
+        <Panel title="Your teams" bodyClassName="">
           {p.teams.length === 0 ? (
-            <p className="px-5 pb-5 text-base text-muted">You&apos;re not on any teams. Ask a manager for an invite link.</p>
+            <p className="px-5 py-5 text-base text-muted">You&apos;re not on any teams. Ask a manager for an invite link.</p>
           ) : (
             <ul>
               {p.teams.map((t) => (

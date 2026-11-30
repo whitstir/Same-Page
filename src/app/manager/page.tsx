@@ -104,7 +104,7 @@ export default function Overview() {
               Shown at 3+ responses
             </span>
           }
-          bodyClassName="flex flex-col gap-3 p-5 pt-3"
+          bodyClassName="flex flex-col gap-3 p-5"
         >
           {unlocked ? (
             <>
@@ -154,9 +154,9 @@ function TrainingsPanel() {
           View all trainings
         </button>
       }
-      bodyClassName="pt-3"
+      bodyClassName=""
     >
-      {trainings.length === 0 && <p className="px-5 pb-5 text-base text-muted">No trainings yet.</p>}
+      {trainings.length === 0 && <p className="px-5 py-5 text-base text-muted">No trainings yet.</p>}
       <ul>
         {trainings.slice(0, paging.visible).map((t) => (
           <li key={t.id} className="flex flex-wrap items-center gap-3 border-t-2 border-canvas px-5 py-3 first:border-t-0">

@@ -36,7 +36,7 @@ export default function ManagerProfilePage() {
       <PageBody>
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
           <div className="flex min-w-0 flex-col gap-6">
-            <Panel title="Contact info" bodyClassName="flex flex-col gap-4 p-5 pt-3">
+            <Panel title="Contact info" bodyClassName="flex flex-col gap-4 p-5">
               <label className="flex flex-col gap-1.5 text-sm font-medium" htmlFor="pm-name">
                 Name
                 <input id="pm-name" autoComplete="name" value={d.name} onChange={(e) => set({ name: e.target.value })} className={inputCls} />
@@ -104,7 +104,7 @@ function TeamsPanel() {
           </button>
         )
       }
-      bodyClassName="pt-3"
+      bodyClassName=""
     >
       {adding && (
         <form
@@ -188,7 +188,7 @@ function AiPasscodePanel() {
   useEffect(() => setSaved(ai.hasPasscode()), [ai]);
 
   return (
-    <Panel title="AI passcode" subtitle="Needed for the AI steps. Saved only in this browser." bodyClassName="flex flex-col gap-3 p-5 pt-3">
+    <Panel title="AI passcode" subtitle="Needed for the AI steps. Saved only in this browser." bodyClassName="flex flex-col gap-3 p-5">
       <p className="text-base" role="status">
         {saved ? "A passcode is saved in this browser." : "No passcode saved yet. You'll be asked the first time AI runs."}
       </p>

@@ -94,7 +94,7 @@ export function PageBody({ children, narrow, className = "" }: { children: React
 }
 
 // A filled card: light-blue surface, rounded, no outline. Optional header
-// row with a title and actions.
+// row with a title and actions, shown above the card.
 export function Panel({
   title,
   subtitle,
@@ -113,10 +113,12 @@ export function Panel({
   headingLevel?: 2 | 3;
 }) {
   const H = headingLevel === 2 ? "h2" : "h3";
+  // The title sits just above the filled box, not inside it, so headings read
+  // as labels for the group rather than as one of its items.
   return (
-    <section className={`relative min-w-0 overflow-hidden rounded-2xl bg-surface ${className}`}>
+    <section className={`relative flex min-w-0 flex-col gap-2 ${className}`}>
       {(title || actions) && (
-        <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-5 pb-1 pt-4">
+        <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1 px-1">
           <div className="min-w-0">
             {title && <H className="text-h3 font-medium">{title}</H>}
             {subtitle && <p className="text-sm text-muted">{subtitle}</p>}
@@ -124,7 +126,7 @@ export function Panel({
           {actions && <div className="flex flex-wrap items-center gap-1">{actions}</div>}
         </header>
       )}
-      <div className={bodyClassName}>{children}</div>
+      <div className={`relative min-w-0 overflow-hidden rounded-2xl bg-surface ${bodyClassName}`}>{children}</div>
     </section>
   );
 }
