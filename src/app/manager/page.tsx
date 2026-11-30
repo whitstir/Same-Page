@@ -98,12 +98,6 @@ export default function Overview() {
         <Panel
           title="Team summary"
           subtitle={unlocked ? `From ${responsesThisWeek} anonymous responses` : "Anonymous"}
-          actions={
-            <span className="inline-flex items-center gap-1.5 text-sm text-muted">
-              <Icon name="lock" size={16} />
-              Shown at 3+ responses
-            </span>
-          }
           bodyClassName="flex flex-col gap-3 p-5"
         >
           {unlocked ? (
