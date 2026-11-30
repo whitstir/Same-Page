@@ -29,7 +29,7 @@ export default function Overview() {
   if (!team.name) {
     return (
       <div className="mx-auto flex max-w-md flex-col items-center gap-4 px-4 py-20 text-center">
-        <h1 className="text-[2rem] font-medium">You don&apos;t have a team yet</h1>
+        <h1 className="text-h1 font-medium">You don&apos;t have a team yet</h1>
         <p className="text-base text-muted">Create one to set goals and send the weekly survey.</p>
         <button
           type="button"
@@ -59,8 +59,8 @@ export default function Overview() {
         <div className="grid gap-4 md:grid-cols-3">
           <div className="flex flex-col gap-2 rounded-2xl bg-surface p-5">
             <span className="text-base text-muted">This week&apos;s survey</span>
-            <span className="text-[1.75rem] font-medium leading-tight">
-              {responsesThisWeek} <span className="text-lg font-normal text-muted">of {total} responded</span>
+            <span className="text-h2 font-medium leading-tight">
+              {responsesThisWeek} <span className="text-h4 font-normal text-muted">of {total} responded</span>
             </span>
             <div
               role="progressbar"
@@ -76,12 +76,12 @@ export default function Overview() {
           </div>
           <div className="flex flex-col gap-2 rounded-2xl bg-surface p-5">
             <span className="text-base text-muted">Next discussion</span>
-            <span className="text-[1.4rem] font-medium leading-tight">{next ? formatDate(next.discussionDate) : "None scheduled"}</span>
+            <span className="text-h3 font-medium leading-tight">{next ? formatDate(next.discussionDate) : "None scheduled"}</span>
             <span className="text-base text-muted">{next ? `${next.topic} · ${next.minutes} min` : "Create a training to schedule one"}</span>
           </div>
           <div className="flex flex-col gap-2 rounded-2xl bg-surface p-5">
             <span className="text-base text-muted">Lowest rated</span>
-            <span className="text-[1.4rem] font-medium leading-tight">{lowest ? lowest.title : "No ratings yet"}</span>
+            <span className="text-h3 font-medium leading-tight">{lowest ? lowest.title : "No ratings yet"}</span>
             {lowest && (
               // Same Goal (blue) / Value (purple) label as the survey and Team Goals.
               <span className={"-mt-1 text-sm font-medium " + (lowest.kind === "goal" ? "text-brand" : "text-value")}>
@@ -109,7 +109,7 @@ export default function Overview() {
           {unlocked ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-lg">
+                <p className="text-h4">
                   <span className="font-medium">Top need this week:</span> {teamSummary.topNeed}
                 </p>
                 <ButtonLink href="/manager/training/new/" variant="secondary">
@@ -161,7 +161,7 @@ function TrainingsPanel() {
         {trainings.slice(0, paging.visible).map((t) => (
           <li key={t.id} className="flex flex-wrap items-center gap-3 border-t-2 border-canvas px-5 py-3 first:border-t-0">
             <span className="flex min-w-0 flex-[1_1_16rem] flex-col items-start gap-1">
-              <span className="text-lg font-medium">{t.topic}</span>
+              <span className="text-h4 font-medium">{t.topic}</span>
               <TrainingSteps t={t} compact />
             </span>
             <span className="flex flex-wrap items-center gap-1">
@@ -249,7 +249,7 @@ function PastWeeks() {
   if (!past.length) return null;
   return (
     <section aria-labelledby="h-past-weeks" className="mt-2 flex flex-col gap-2 border-t-2 border-canvas pt-4">
-      <h3 id="h-past-weeks" className="text-lg font-medium">
+      <h3 id="h-past-weeks" className="text-h4 font-medium">
         Past weeks
       </h3>
       <ul className="flex flex-col overflow-hidden rounded-xl">

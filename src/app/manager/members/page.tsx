@@ -117,7 +117,7 @@ function MemberRow({ m, onRemove }: { m: Member; onRemove: () => void }) {
   return (
     <li className="flex items-center gap-3 border-t-2 border-canvas px-5 py-2.5 first:border-t-0">
       <Avatar name={m.name} size={40} />
-      <span className="min-w-0 flex-1 truncate text-lg font-medium">{m.name}</span>
+      <span className="min-w-0 flex-1 truncate text-h4 font-medium">{m.name}</span>
       {m.status === "invite pending" ? <Tag tone="warn">Invite pending</Tag> : <Tag>Member</Tag>}
       <button type="button" aria-label={`Remove ${m.name}`} title="Remove" className={btn.icon} onClick={onRemove}>
         <Icon name="trash" size={20} />
@@ -131,7 +131,7 @@ function ManagerRow({ name }: { name: string }) {
   return (
     <li className="flex items-center gap-3 border-t-2 border-canvas px-5 py-2.5 first:border-t-0">
       <Avatar name={name} size={40} />
-      <span className="min-w-0 flex-1 truncate text-lg font-medium">
+      <span className="min-w-0 flex-1 truncate text-h4 font-medium">
         {name} <span className="font-normal text-muted">(you)</span>
       </span>
       <Tag tone="info">Manager</Tag>

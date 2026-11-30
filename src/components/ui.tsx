@@ -72,11 +72,11 @@ export function PageHeader({
         )}
         {titleAside ? (
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-            <h1 className="text-[2rem] font-medium leading-tight tracking-tight">{title}</h1>
+            <h1 className="text-h1 font-medium leading-tight tracking-tight">{title}</h1>
             <span className="text-base text-muted">{titleAside}</span>
           </div>
         ) : (
-          <h1 className="text-[2rem] font-medium leading-tight tracking-tight">{title}</h1>
+          <h1 className="text-h1 font-medium leading-tight tracking-tight">{title}</h1>
         )}
         {meta && <div className="text-base text-muted">{meta}</div>}
       </div>
@@ -118,7 +118,7 @@ export function Panel({
       {(title || actions) && (
         <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-5 pb-1 pt-4">
           <div className="min-w-0">
-            {title && <H className="text-xl font-medium">{title}</H>}
+            {title && <H className="text-h3 font-medium">{title}</H>}
             {subtitle && <p className="text-sm text-muted">{subtitle}</p>}
           </div>
           {actions && <div className="flex flex-wrap items-center gap-1">{actions}</div>}
@@ -136,7 +136,7 @@ export function Stat({ label, value, detail, icon }: { label: string; value: Rea
         {icon && <Icon name={icon} size={16} />}
         {label}
       </div>
-      <div className="text-[1.75rem] font-medium leading-tight tracking-tight">{value}</div>
+      <div className="text-h2 font-medium leading-tight tracking-tight">{value}</div>
       {detail && <div className="text-sm text-muted">{detail}</div>}
     </div>
   );
@@ -185,7 +185,7 @@ export function Modal({
       className={`m-auto mb-0 w-full rounded-t-3xl border-0 bg-field p-0 text-ink shadow-2xl backdrop:bg-black/50 sm:mb-auto sm:rounded-3xl ${wide ? "max-w-3xl" : "max-w-lg"}`}
     >
       <div className="flex items-center justify-between px-6 pb-1 pt-5">
-        <h2 id="modal-title" className="text-2xl font-medium">
+        <h2 id="modal-title" className="text-h2 font-medium">
           {title}
         </h2>
         <button type="button" onClick={onClose} aria-label="Close" className={btn.icon}>

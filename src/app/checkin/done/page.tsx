@@ -24,7 +24,7 @@ export default function DonePage() {
         <span aria-hidden="true" className="flex h-16 w-16 items-center justify-center rounded-full bg-brand-soft text-brand">
           <Icon name="check" size={32} />
         </span>
-        <h1 className="text-[2rem] font-medium leading-tight tracking-tight">Thank you for completing the survey</h1>
+        <h1 className="text-h1 font-medium leading-tight tracking-tight">Thank you for completing the survey</h1>
         <p className="max-w-prose text-base text-muted">
           Your summary is in. {first} will see it combined with your teammates&apos; after the survey closes on{" "}
           {team.surveyCloses.replace(",", " at")}, never on its own.
@@ -43,7 +43,7 @@ export default function DonePage() {
       </div>
 
       <section aria-labelledby="where-heading" className="flex flex-col gap-3">
-        <h2 id="where-heading" className="text-xl font-medium">
+        <h2 id="where-heading" className="text-h3 font-medium">
           Where your answers go
         </h2>
         <HowAnswersAreUsed manager={first} />
@@ -52,7 +52,7 @@ export default function DonePage() {
       {(showEmail || contacts.length > 0) && (
         <section aria-labelledby="talk-heading" className="flex flex-col gap-3 rounded-2xl bg-canvas p-5 shadow-[0_1px_3px_rgba(60,64,67,0.25),0_1px_8px_rgba(60,64,67,0.12)]">
           <div>
-            <h2 id="talk-heading" className="text-xl font-medium">
+            <h2 id="talk-heading" className="text-h3 font-medium">
               Need to talk with {first}?
             </h2>
             <p className="flex items-center gap-1.5 text-base text-muted">

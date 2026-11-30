@@ -87,7 +87,7 @@ function GoalSection({ kind }: { kind: Kind }) {
   return (
     <section aria-labelledby={`h-${kind}`} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h2 id={`h-${kind}`} className={"text-[1.6rem] font-medium leading-tight " + (isValue ? "text-value" : "text-brand")}>
+        <h2 id={`h-${kind}`} className={"text-h2 font-medium leading-tight " + (isValue ? "text-value" : "text-brand")}>
           {w.Title}
         </h2>
         <div className="flex flex-wrap items-center gap-2">
@@ -132,13 +132,13 @@ function GoalSection({ kind }: { kind: Kind }) {
                   >
                     <Icon name={expanded ? "chevronDown" : "chevronRight"} size={20} className="flex-none text-muted" />
                     <span className="min-w-0">
-                      <span className="block text-lg font-medium">{g.title}</span>
+                      <span className="block text-h4 font-medium">{g.title}</span>
                       {g.description && <span className="block text-base text-muted">{g.description}</span>}
                     </span>
                   </button>
                   <Sparkline values={g.history} color={chartColor} />
                   <span className="flex-1 whitespace-nowrap pl-8 sm:w-32 sm:flex-none sm:pl-0 sm:text-right">
-                    <span className="block text-xl font-medium">{score != null ? score.toFixed(1) : "–"}</span>
+                    <span className="block text-h3 font-medium">{score != null ? score.toFixed(1) : "–"}</span>
                     <span className={"block text-sm " + (d > 0.05 ? "text-good" : d < -0.05 ? "text-warn" : "text-muted")}>
                       {score == null ? "No ratings" : `${d > 0.05 ? "+" : d < -0.05 ? "−" : ""}${Math.abs(d).toFixed(1)} this week`}
                     </span>
@@ -209,7 +209,7 @@ function GoalForm({
         if (title.trim()) onSave({ title: title.trim(), description: description.trim(), kind: k });
       }}
     >
-      <h3 className="text-lg font-medium">{goal ? "Adjust wording" : `New ${w.one}`}</h3>
+      <h3 className="text-h4 font-medium">{goal ? "Adjust wording" : `New ${w.one}`}</h3>
       <div className="grid gap-3 sm:grid-cols-[1fr_12rem]">
         <label className="flex flex-col gap-1.5 text-sm font-medium" htmlFor={`${id}-title`}>
           Title
@@ -263,7 +263,7 @@ function ViewAll({ open, onClose, title, items }: { open: boolean; onClose: () =
                 <span className="block text-base font-medium">{g.title}</span>
                 {g.description && <span className="block text-sm text-muted">{g.description}</span>}
               </span>
-              <span className="text-lg font-medium">{score != null ? score.toFixed(1) : "–"}</span>
+              <span className="text-h4 font-medium">{score != null ? score.toFixed(1) : "–"}</span>
             </li>
           );
         })}

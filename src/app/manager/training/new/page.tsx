@@ -348,7 +348,7 @@ export default function NewTraining() {
                   <label className="flex flex-col gap-3 text-sm">
                     <span className="flex items-baseline justify-between">
                       <span className="font-medium">Discussion length</span>
-                      <span className="text-2xl font-semibold">{minutes} min</span>
+                      <span className="text-h2 font-semibold">{minutes} min</span>
                     </span>
                     <input
                       type="range"

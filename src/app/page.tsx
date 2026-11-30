@@ -22,8 +22,8 @@ export default function Home() {
     <div className="mx-auto flex min-h-[calc(100vh-56px)] max-w-md flex-col justify-center gap-6 px-4 py-12">
       <div className="flex flex-col gap-2">
         <Mark size={44} />
-        <h1 className="text-[2rem] font-medium tracking-tight">Welcome to SamePage</h1>
-        <p className="text-lg text-muted">Anonymous weekly surveys that turn into short team discussions.</p>
+        <h1 className="text-h1 font-medium tracking-tight">Welcome to SamePage</h1>
+        <p className="text-h4 text-muted">Anonymous weekly surveys that turn into short team discussions.</p>
       </div>
       <div className="overflow-hidden rounded-2xl bg-surface">
         <h2 className="px-5 pb-1 pt-4 text-base font-medium text-muted">Continue as</h2>
@@ -35,7 +35,7 @@ export default function Home() {
                   <Icon name={o.icon} />
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="text-lg font-medium">{o.title}</span>
+                  <span className="text-h4 font-medium">{o.title}</span>
                   <span className="text-sm text-muted">{o.detail}</span>
                 </span>
                 <Icon name="chevronRight" size={20} className="text-muted" />
