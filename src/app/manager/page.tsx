@@ -131,7 +131,7 @@ export default function Overview() {
             </>
           ) : (
             <>
-              <LockedSummary responses={responsesThisWeek} />
+              <LockedSummary />
               <PastWeeks />
             </>
           )}
@@ -284,8 +284,7 @@ function PastWeeks() {
 // Shown in place of this week's summary until enough members respond. The
 // shapes behind the overlay are placeholders, never the real answers, so a
 // low count can't leak anything.
-function LockedSummary({ responses, needed = 3 }: { responses: number; needed?: number }) {
-  const left = Math.max(needed - responses, 0);
+function LockedSummary({ needed = 3 }: { needed?: number }) {
   return (
     <div className="relative min-h-56 overflow-hidden rounded-xl">
       <div aria-hidden="true" className="flex flex-col gap-3 py-2 opacity-60 blur-[3px] select-none">
@@ -305,11 +304,8 @@ function LockedSummary({ responses, needed = 3 }: { responses: number; needed?: 
           <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-soft text-brand-ink">
             <Icon name="lock" size={22} />
           </span>
-          <p className="text-h4 font-medium">Needs more responses</p>
-          <p className="text-base text-muted">
-            This week&apos;s summary unlocks once at least {needed} members respond, so no one&apos;s answers can be singled out.{" "}
-            {responses} so far, {left} more to go.
-          </p>
+          <p className="text-h4 font-medium">Locked</p>
+          <p className="text-base text-muted">This week&apos;s summary unlocks once at least {needed} members respond.</p>
         </div>
       </div>
     </div>

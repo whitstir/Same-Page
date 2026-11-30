@@ -289,7 +289,15 @@ function TeamRatings({
       <div className="rounded-2xl bg-canvas px-5 py-2 shadow-[0_1px_3px_rgba(60,64,67,0.25),0_1px_8px_rgba(60,64,67,0.12)]">
       <ul className="flex flex-col">
         {goals.map((g) => (
-          <li key={g.id} id={`row-${g.id}`} className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-3 first:border-t-0">
+          <li
+            key={g.id}
+            id={`row-${g.id}`}
+            className={
+              "flex flex-wrap items-center justify-between gap-3 border-t border-line py-3 first:border-t-0 " +
+              // Unrated after a submit attempt: a red outline around the row.
+              (showMissing && ratings[g.id] == null ? "-mx-3 my-1 rounded-xl border-transparent px-3 outline-2 outline-danger" : "")
+            }
+          >
             <span className="min-w-0">
               <span className="block text-base font-medium" id={`r-${g.id}`}>
                 {g.title}
