@@ -10,8 +10,8 @@
   brand on surface 8.3:1, brand on brand-soft 7.0:1, white on brand 9.1:1,
   brand-ink on brand-soft 9.9:1, good on good-soft 7.3:1,
   warn on warn-soft 7.3:1, danger on danger-soft 7.2:1, white on danger 9.1:1.
-  Non-text (WCAG 1.4.11, 3:1): field borders (line-strong) 4.1:1 on surface,
-  4.5:1 on canvas; chart lines (accent) 5.8:1 on surface; focus ring 9.1:1.
+  Non-text: field borders (line-strong) are a soft gray by design (about 2:1),
+  so fields also rely on their white fill and labels; chart lines (accent) 5.8:1 on surface; focus ring 9.1:1.
 */
 @theme inline {
   --color-canvas: #ffffff; /* page background */
@@ -20,7 +20,7 @@
   --color-ink: #1f1f1f;
   --color-muted: #444746;
   --color-line: #dde3ea; /* quiet dividers */
-  --color-line-strong: #747775; /* field borders */
+  --color-line-strong: #b5b5b5; /* field borders: soft gray, not near-black */
   --color-subtle: #e3e9f1; /* hover on panels, group rows */
 
   --color-brand: #0842a0;

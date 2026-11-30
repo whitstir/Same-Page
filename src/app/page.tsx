@@ -25,12 +25,12 @@ export default function Home() {
         <h1 className="text-h1 font-medium tracking-tight">Welcome to SamePage</h1>
         <p className="text-h4 text-muted">Anonymous weekly surveys that turn into short team discussions.</p>
       </div>
-      <div className="overflow-hidden rounded-2xl bg-surface">
-        <h2 className="px-5 pb-1 pt-4 text-base font-medium text-muted">Continue as</h2>
-        <ul className="flex flex-col gap-0.5">
+      <div className="flex flex-col gap-2">
+        <h2 className="px-1 text-base font-medium text-muted">Continue as</h2>
+        <ul className="flex flex-col overflow-hidden rounded-2xl bg-surface">
           {options.map((o) => (
-            <li key={o.href}>
-              <Link href={o.href} className="flex items-center gap-4 border-t-2 border-canvas px-5 py-4 text-ink no-underline hover:bg-subtle hover:text-ink">
+            <li key={o.href} className="border-t-2 border-canvas first:border-t-0">
+              <Link href={o.href} className="flex items-center gap-4 px-5 py-4 text-ink no-underline hover:bg-subtle hover:text-ink">
                 <span aria-hidden="true" className="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-brand-soft text-brand-ink">
                   <Icon name={o.icon} />
                 </span>
