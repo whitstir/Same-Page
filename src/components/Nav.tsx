@@ -60,7 +60,7 @@ export function TopNav() {
             className="flex min-h-11 items-center gap-2.5 text-nav-text no-underline hover:text-nav-text"
           >
             <Mark onDark />
-            <span className="text-[1.3rem] font-medium tracking-tight">SamePage</span>
+            <span className="font-logo text-[1.3rem] font-semibold tracking-tight">SamePage</span>
           </Link>
           <nav aria-label="Main" className="hidden h-full items-stretch gap-1 md:flex">
             {links.map((l) => {

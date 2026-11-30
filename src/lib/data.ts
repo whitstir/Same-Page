@@ -162,31 +162,32 @@ export const teamSummary = {
 };
 
 // Demo history of past weekly summaries, newest first. The first is this week's.
+// `week` is the Monday the survey week starts (ISO date).
 export const weeklySummaries = [
-  { week: "Nov 16", ...teamSummary },
+  { week: "2026-11-16", ...teamSummary },
   {
-    week: "Nov 9",
+    week: "2026-11-09",
     wins: ["The new review checklist cut back-and-forth on specs", "Two people said pairing sessions helped them get unstuck"],
     friction: ["Feedback rounds ran long", "Some engineering questions waited a day for an answer"],
     issues: ["Quarter-end deadlines are starting to stack up"],
     topNeed: "keeping feedback rounds short",
   },
   {
-    week: "Nov 2",
+    week: "2026-11-02",
     wins: ["The launch kickoff gave everyone a clear picture of the plan"],
     friction: ["Specs changed after handoff without notice", "Meeting notes weren't shared"],
     issues: ["One person felt left out of a design decision"],
     topNeed: "sharing decisions with the whole team",
   },
   {
-    week: "Oct 26",
+    week: "2026-10-26",
     wins: ["Design critique felt respectful and useful", "Handoff docs were clearer than last month"],
     friction: ["Too many meetings on Tuesday and Wednesday"],
     issues: ["Workload is uneven across the team"],
     topNeed: "protecting focus time",
   },
   {
-    week: "Oct 19",
+    week: "2026-10-19",
     wins: ["People helped each other finish the audit on time"],
     friction: ["Unclear who owns the icon library"],
     issues: [],
@@ -304,4 +305,20 @@ export function formatDate(iso?: string) {
   if (!iso) return "Not set";
   const d = new Date(iso + "T12:00:00");
   return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+}
+
+// This survey week, as the Monday it starts.
+export const currentWeekStart = "2026-11-16";
+
+// A survey week as its full date range with the year, e.g. "Nov 16 – 22, 2026"
+// or "Dec 28, 2026 – Jan 3, 2027" when it crosses a year.
+export function formatWeek(startIso: string) {
+  const start = new Date(startIso + "T12:00:00");
+  const end = new Date(start);
+  end.setDate(start.getDate() + 6);
+  const md = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const y = (d: Date) => d.getFullYear();
+  if (y(start) !== y(end)) return `${md(start)}, ${y(start)} – ${md(end)}, ${y(end)}`;
+  if (start.getMonth() !== end.getMonth()) return `${md(start)} – ${md(end)}, ${y(end)}`;
+  return `${md(start)} – ${end.getDate()}, ${y(end)}`;
 }

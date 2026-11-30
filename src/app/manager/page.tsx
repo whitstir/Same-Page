@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
-import { formatDate, teamSummary, weeklySummaries, type Training } from "@/lib/data";
+import { currentWeekStart, formatDate, formatWeek, teamSummary, weeklySummaries, type Training } from "@/lib/data";
 import { deleteDeck, downloadTraining } from "@/lib/deckStore";
 import { btn, ButtonLink, ConfirmDelete, Modal, PageBody, PageHeader, Panel, ShowMore, Tag, useShowMore } from "@/components/ui";
 import { Icon } from "@/components/Icon";
@@ -47,7 +47,7 @@ export default function Overview() {
     <>
       <PageHeader
         title={team.name}
-        meta="Week of Nov 16"
+        meta={`Week of ${formatWeek(currentWeekStart)}`}
         actions={
           <ButtonLink href="/manager/training/new/">
             <Icon name="plus" size={18} />
@@ -98,12 +98,6 @@ export default function Overview() {
         <Panel
           title="Team summary"
           subtitle={unlocked ? `From ${responsesThisWeek} anonymous responses` : "Anonymous"}
-          actions={
-            <span className="inline-flex items-center gap-1.5 text-sm text-muted">
-              <Icon name="lock" size={16} />
-              Shown at 3+ responses
-            </span>
-          }
           bodyClassName="flex flex-col gap-3 p-5"
         >
           {unlocked ? (
@@ -130,7 +124,10 @@ export default function Overview() {
               <PastWeeks />
             </>
           ) : (
-            <p className="py-4 text-base text-muted">The summary appears once at least 3 members have responded.</p>
+            <>
+              <LockedSummary />
+              <PastWeeks />
+            </>
           )}
         </Panel>
 
@@ -255,7 +252,7 @@ function PastWeeks() {
       <ul className="flex flex-col overflow-hidden rounded-xl">
         {past.slice(0, paging.visible).map((w) => (
           <li key={w.week} className="border-t-2 border-surface bg-canvas px-4 py-3 first:border-t-0">
-            <p className="text-sm text-muted">Week of {w.week}</p>
+            <p className="text-sm text-muted">Week of {formatWeek(w.week)}</p>
             <p className="text-base">
               <span className="font-medium">Top need:</span> {w.topNeed}
             </p>
@@ -275,5 +272,36 @@ function PastWeeks() {
       </ul>
       <ShowMore more={paging.more} noun={["week", "weeks"]} onMore={paging.showMore} canFewer={paging.canFewer} onFewer={paging.showFewer} />
     </section>
+  );
+}
+
+// Shown in place of this week's summary until enough members respond. The
+// shapes behind the overlay are placeholders, never the real answers, so a
+// low count can't leak anything.
+function LockedSummary({ needed = 3 }: { needed?: number }) {
+  return (
+    <div className="relative min-h-56 overflow-hidden rounded-xl">
+      <div aria-hidden="true" className="flex flex-col gap-3 py-2 opacity-60 blur-[3px] select-none">
+        <div className="flex items-center justify-between gap-3">
+          <div className="h-5 w-2/3 rounded-full bg-subtle" />
+          <div className="h-11 w-40 rounded-full bg-brand-soft" />
+        </div>
+        <div className="h-4 w-1/3 rounded-full bg-subtle" />
+        <div className="grid gap-2 md:grid-cols-3">
+          <div className="h-20 rounded-xl bg-canvas" />
+          <div className="h-20 rounded-xl bg-canvas" />
+          <div className="h-20 rounded-xl bg-canvas" />
+        </div>
+      </div>
+      <div className="absolute inset-0 flex items-center justify-center p-4">
+        <div role="status" className="flex max-w-md flex-col items-center gap-2 rounded-2xl bg-canvas px-6 py-5 text-center shadow-[0_1px_3px_rgba(60,64,67,0.25),0_4px_12px_rgba(60,64,67,0.15)]">
+          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-soft text-brand-ink">
+            <Icon name="lock" size={22} />
+          </span>
+          <p className="text-h4 font-medium">Locked</p>
+          <p className="text-base text-muted">This week&apos;s summary unlocks once at least {needed} members respond.</p>
+        </div>
+      </div>
+    </div>
   );
 }
