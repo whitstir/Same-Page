@@ -17,6 +17,8 @@ const paths: Record<string, React.ReactNode> = {
   ),
   list: <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />,
   download: <path d="M12 3v12M7 10l5 5 5-5M5 21h14" />,
+  play: <path d="M8 5v14l11-7z" />,
+  upload: <path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" />,
   up: <path d="m6 15 6-6 6 6" />,
   down: <path d="m6 9 6 6 6-6" />,
   chevronDown: <path d="m6 9 6 6 6-6" />,
@@ -44,7 +46,14 @@ const paths: Record<string, React.ReactNode> = {
   trash: <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />,
   edit: <path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4" />,
   send: <path d="M22 2 11 13M22 2l-7 20-4-9-9-4z" />,
-  sparkle: <path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6" />,
+  // AI: a big four-point sparkle with two small ones, filled.
+  sparkle: (
+    <g fill="currentColor" stroke="none">
+      <path d="M10 3.5q.9 5.6 6.5 6.5q-5.6.9-6.5 6.5q-.9-5.6-6.5-6.5q5.6-.9 6.5-6.5z" />
+      <path d="M18.5 2.5q.35 2.15 2.5 2.5q-2.15.35-2.5 2.5q-.35-2.15-2.5-2.5q2.15-.35 2.5-2.5z" />
+      <path d="M18 15q.45 2.55 3 3q-2.55.45-3 3q-.45-2.55-3-3q2.55-.45 3-3z" />
+    </g>
+  ),
   users: (
     <>
       <circle cx="9" cy="8" r="3.5" />
@@ -67,6 +76,7 @@ const paths: Record<string, React.ReactNode> = {
   close: <path d="M6 6l12 12M18 6 6 18" />,
   undo: <path d="M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3" />,
   redo: <path d="m15 14 5-5-5-5M20 9H9a5 5 0 0 0 0 10h3" />,
+  refresh: <path d="M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9M18.5 3v4.2h-4.2M5.5 21v-4.2h4.2" />,
   phone: <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" />,
 };
 

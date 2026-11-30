@@ -7,7 +7,7 @@ import { Avatar, btn, ConfirmDelete, inputCls, Modal, PageBody, PageHeader, Pane
 import { Icon } from "@/components/Icon";
 
 export default function MembersPage() {
-  const { members, edit, remove, team } = useStore();
+  const { members, edit, remove, team, managerProfile } = useStore();
   const [emails, setEmails] = useState("");
   const [copied, setCopied] = useState(false);
   const [removing, setRemoving] = useState<Member | null>(null);
@@ -29,7 +29,7 @@ export default function MembersPage() {
 
   return (
     <>
-      <PageHeader title="Members" meta={`${team.name} · ${members.length} people`} />
+      <PageHeader title="Members" meta={`${team.name} · ${members.length + 1} people`} />
       <PageBody>
         <Panel title="Invite people" bodyClassName="flex flex-wrap items-end gap-3 p-5 pt-3">
           <label className="flex min-w-0 flex-[1_1_18rem] flex-col gap-1.5 text-sm font-medium" htmlFor="invite-emails">
@@ -72,6 +72,7 @@ export default function MembersPage() {
           bodyClassName="pt-3"
         >
           <ul>
+            <ManagerRow name={managerProfile.name} />
             {members.slice(0, paging.visible).map((m) => (
               <MemberRow key={m.id} m={m} onRemove={() => setRemoving(m)} />
             ))}
@@ -82,6 +83,7 @@ export default function MembersPage() {
 
       <Modal open={viewAll} onClose={() => setViewAll(false)} title="All members" wide>
         <ul className="max-h-[60vh] overflow-y-auto rounded-2xl bg-surface">
+          <ManagerRow name={managerProfile.name} />
           {members.map((m) => (
             <MemberRow key={m.id} m={m} onRemove={() => setRemoving(m)} />
           ))}
@@ -120,6 +122,20 @@ function MemberRow({ m, onRemove }: { m: Member; onRemove: () => void }) {
       <button type="button" aria-label={`Remove ${m.name}`} title="Remove" className={btn.icon} onClick={onRemove}>
         <Icon name="trash" size={20} />
       </button>
+    </li>
+  );
+}
+
+// You, the manager: always first, with no remove button.
+function ManagerRow({ name }: { name: string }) {
+  return (
+    <li className="flex items-center gap-3 border-t-2 border-canvas px-5 py-2.5 first:border-t-0">
+      <Avatar name={name} size={40} />
+      <span className="min-w-0 flex-1 truncate text-lg font-medium">
+        {name} <span className="font-normal text-muted">(you)</span>
+      </span>
+      <Tag tone="info">Manager</Tag>
+      <span aria-hidden="true" className="w-11 flex-none" />
     </li>
   );
 }

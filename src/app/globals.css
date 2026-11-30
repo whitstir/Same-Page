@@ -29,6 +29,10 @@
   --color-brand-wash: #e8f0fe;
   --color-accent: #0b57d0; /* charts, progress bars (non-text) */
 
+  /* Goals use the blue above; values use purple so the two never look alike. */
+  --color-value: #5e2a84; /* value text, 10:1 on white */
+  --color-value-accent: #7b3fb0; /* value chart lines (non-text) */
+
   --color-nav: #0842a0; /* blue app bar */
   --color-nav-raised: #062e6f; /* hover on the app bar; nav-muted on it is 9.9:1 */
   --color-nav-text: #ffffff; /* 9.1:1 on nav */
@@ -122,3 +126,21 @@ body {
 header.bg-nav :focus-visible {
   outline-color: #ffffff;
 }
+
+/* Part of the page the guided tour is pointing at. */
+.tour-target {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 3px;
+  border-radius: 8px;
+  position: relative;
+  z-index: 40;
+}
+
+/* Transition previews in the slide editor (close to PowerPoint's own). */
+@keyframes tr-fade { from { opacity: 0 } to { opacity: 1 } }
+@keyframes tr-wipe { from { clip-path: inset(0 100% 0 0) } to { clip-path: inset(0 0 0 0) } }
+@keyframes tr-push-in { from { transform: translateX(100%) } to { transform: translateX(0) } }
+@keyframes tr-push-out { from { transform: translateX(0) } to { transform: translateX(-100%) } }
+@keyframes tr-cover { from { transform: translateY(100%) } to { transform: translateY(0) } }
+@keyframes tr-split { from { clip-path: inset(0 50% 0 50%) } to { clip-path: inset(0 0 0 0) } }
+@keyframes tr-zoom { from { transform: scale(.3); opacity: 0 } to { transform: scale(1); opacity: 1 } }

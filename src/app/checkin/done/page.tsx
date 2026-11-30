@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { btn } from "@/components/ui";
 import { Icon } from "@/components/Icon";
@@ -11,11 +12,11 @@ export default function DonePage() {
   const first = m.name.split(" ")[0];
 
   // Only the contact methods the manager ticked "Show on survey" for.
+  const showEmail = m.show.email && !!m.email;
   const contacts = [
-    m.show.email && m.email && { href: `mailto:${m.email}`, label: `Email ${first}`, detail: m.email, icon: "mail" as const },
     m.show.phone && m.phone && { href: `tel:${m.phone.replace(/[^\d+]/g, "")}`, label: `Call or text ${first}`, detail: m.phone, icon: "phone" as const },
     m.show.slack && m.slack && { href: m.slack, label: `Message ${first} on Slack`, detail: "Opens Slack", icon: "send" as const },
-  ].filter(Boolean) as { href: string; label: string; detail: string; icon: "mail" | "send" | "phone" }[];
+  ].filter(Boolean) as { href: string; label: string; detail: string; icon: "send" | "phone" }[];
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-8 px-4 py-10">
@@ -48,7 +49,7 @@ export default function DonePage() {
         <HowAnswersAreUsed manager={first} />
       </section>
 
-      {contacts.length > 0 && (
+      {(showEmail || contacts.length > 0) && (
         <section aria-labelledby="talk-heading" className="flex flex-col gap-3 rounded-2xl bg-canvas p-5 shadow-[0_1px_3px_rgba(60,64,67,0.25),0_1px_8px_rgba(60,64,67,0.12)]">
           <div>
             <h2 id="talk-heading" className="text-xl font-medium">
@@ -59,6 +60,7 @@ export default function DonePage() {
               This isn&apos;t anonymous. {first} will know it&apos;s you.
             </p>
           </div>
+          {showEmail && <EmailOptions email={m.email} />}
           <ul className="flex flex-col gap-2 sm:flex-row">
             {contacts.map((c) => (
               <li key={c.href} className="flex-1">
@@ -78,6 +80,41 @@ export default function DonePage() {
           </ul>
         </section>
       )}
+    </div>
+  );
+}
+
+// Web-mail links and a copy button instead of a mailto: link, which makes the
+// computer ask which mail app to open.
+function EmailOptions({ email }: { email: string }) {
+  const [copied, setCopied] = useState(false);
+  const to = encodeURIComponent(email);
+  const copy = async () => {
+    await navigator.clipboard.writeText(email);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <a href={`https://mail.google.com/mail/?view=cm&fs=1&to=${to}`} target="_blank" rel="noreferrer" className={btn.secondary + " flex-1"}>
+          <Icon name="mail" size={18} />
+          Open in Gmail
+          <span className="sr-only"> (opens in a new tab)</span>
+        </a>
+        <a href={`https://outlook.office.com/mail/deeplink/compose?to=${to}`} target="_blank" rel="noreferrer" className={btn.secondary + " flex-1"}>
+          <Icon name="mail" size={18} />
+          Open in Outlook
+          <span className="sr-only"> (opens in a new tab)</span>
+        </a>
+        <button type="button" className={btn.secondary + " flex-1"} onClick={copy} aria-live="polite">
+          {copied ? <Icon name="check" size={18} /> : null}
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </div>
+      <span className="text-center text-sm text-muted">
+        {email}
+      </span>
     </div>
   );
 }

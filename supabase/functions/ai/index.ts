@@ -115,34 +115,69 @@ const asStrings = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x =
 // ---------- jobs ----------
 
 const SLIDE_KINDS = ["intro", "idea", "discussion", "scenario", "activity", "video", "wrap-up"];
+const LAYOUTS = ["title", "bullets", "cols", "statement", "question", "video"];
 
-const slideSchema = obj({
+// Always on and never shown to managers: they keep the survey anonymous.
+const PRIVACY_RULES = [
+  "Never name, describe or hint at who said what in the survey.",
+  "Never quote survey answers word for word; describe the theme instead.",
+  "Never point a scenario, example or question at a real person on the team.",
+];
+
+// The team's rules (editable in Team settings), then the locked privacy rules.
+// A training's own instructions win over team rules but never over privacy rules.
+function rulesBlock(input: Json) {
+  const team = asStrings(input.rules);
+  return [
+    team.length ? `Team rules (follow these unless the manager's instructions for this training say otherwise):\n${team.map((r) => `- ${r}`).join("\n")}` : "",
+    `Privacy rules (always follow; nothing overrides these):\n${PRIVACY_RULES.map((r) => `- ${r}`).join("\n")}`,
+  ].filter(Boolean).join("\n\n");
+}
+
+const managerAsk = (v: unknown, label = "The manager asked") => {
+  const s = asString(v, 2000).trim();
+  return s ? `\n\n${label}: ${s}` : "";
+};
+
+const column = obj({ heading: str, bullets: strList });
+
+// What the AI plans per slide; the app turns it into a themed .pptx.
+const planSchema = obj({
+  layout: { type: "string", enum: LAYOUTS, description: "title | bullets (title + bullets + optional Discuss box) | cols (two columns) | statement (one big sentence in `title`) | question (one big open question in `title`) | video" },
   kind: { type: "string", enum: SLIDE_KINDS },
-  title: str,
-  bullets: strList,
-  prompt: { type: "string", description: "Discussion question shown on the slide, or empty string for none" },
-  notes: { type: "string", description: "Speaker notes: talking points and timing for the manager" },
+  title: { type: "string", description: "Slide title. For statement and question layouts, the whole statement or question." },
+  kicker: { type: "string", description: "Small label above the title on title and question slides, else empty" },
+  subtitle: { type: "string", description: "Title slide only, else empty" },
+  bullets: { ...strList, description: "bullets layout only, else empty" },
+  prompt: { type: "string", description: "Discuss box on a bullets slide: an open question, or empty" },
+  left: { ...column, description: "cols layout only; empty heading and bullets otherwise" },
+  right: { ...column, description: "cols layout only; empty heading and bullets otherwise" },
+  notes: { type: "string", description: "Speaker notes for the manager" },
   minutes: { type: "integer" },
 });
 
-type Slide = {
+type Plan = {
+  layout: string;
   kind: string;
   title: string;
+  kicker: string;
+  subtitle: string;
   bullets: string[];
   prompt: string;
+  left: { heading: string; bullets: string[] };
+  right: { heading: string; bullets: string[] };
   notes: string;
   minutes: number;
-  videoTitle?: string;
-  videoUrl?: string;
+  video?: { title: string; url: string };
 };
 
-// 1. Per-response analysis of one member's check-in.
+// 1. Per-response analysis of one member's weekly survey.
 async function analyze(input: Json) {
   const a = (input.answers ?? {}) as Json;
   const names = asStrings(input.names);
   const fields: [string, unknown][] = [
-    ["What went well today?", a.wentWell],
-    ["What could've gone better?", a.couldBeBetter],
+    ["What went well this week?", a.wentWell],
+    ["What could have gone better?", a.couldBeBetter],
     ["Issues that need to be addressed", a.issues],
     ["How they improved since last week (note)", a.improvementNote],
     ["Anything else", a.anythingElse],
@@ -153,7 +188,7 @@ async function analyze(input: Json) {
   const improvement = typeof input.improvement === "number" && input.improvement > 0 ? input.improvement : null;
   if (!written.length && !improvement) {
     return {
-      memberSummary: "You didn't write anything today, so there's nothing to summarize yet.",
+      memberSummary: "You didn't write anything this week, so there's nothing to summarize yet.",
       themes: [], sentiment: "neutral", wins: [], friction: [], issues: [], trainingNeeds: [],
     };
   }
@@ -169,14 +204,14 @@ async function analyze(input: Json) {
     model: HAIKU,
     effort: "low",
     maxTokens: 4000,
-    system: `You analyze one anonymous daily check-in from a member of a small workplace team for SamePage, an app that turns check-ins into short team trainings.
+    system: `You analyze one anonymous weekly survey from a member of a small workplace team for SamePage, an app that turns the team's weekly surveys into short team trainings.
 
 Your output is the ONLY copy of this response that will be kept; the raw text is deleted. Capture everything later steps need (themes, goal-related comments, training needs) but nothing that identifies the writer.
 
 Rules:
 - Never include names, quotes, or identifying details. Generalize rare specifics ("the Denver client" -> "a client").
 - [TEAMMATE], [EMAIL] and [PHONE] are redactions; never try to reconstruct them.
-- memberSummary is shown only to the writer: 2 to 3 warm, plain sentences in second person ("You felt..."), reflecting what they said without judging it.
+- memberSummary is shown only to the writer: 2 to 3 warm, plain sentences in second person ("You felt..."), about their week, reflecting what they said without judging it. Sound like a person, not a report.
 - wins, friction, issues and trainingNeeds are short neutral phrases (under 12 words each). Empty lists are fine.`,
     user,
     schema: obj({
@@ -198,8 +233,10 @@ async function topics(input: Json) {
     effort: "low",
     system: `You suggest training topics for a manager of a small workplace team. Each training is a short discussion the manager leads with slides.
 
-Rank 3 to 5 topics by what the anonymous team data says the team needs most. Titles are short and concrete (under 8 words). "why" is one line, starting lowercase, that points to the evidence (e.g. "feedback in meetings came up as feeling personal several times this week"). Never attribute anything to an individual.`,
-    user: `Anonymous team summary:\n${JSON.stringify(input.summary ?? {}, null, 2)}\n\nGoals and core values with recent average ratings (1 to 5, oldest first):\n${JSON.stringify(input.goals ?? [], null, 2)}`,
+Rank 3 to 5 topics by what the anonymous team data says the team needs most. If the manager asked for topics about something, every suggestion must be about that, still ranked by what the data shows. Titles are short and concrete (under 8 words), in plain words a coworker would use. "why" is one line, starting lowercase, that points to the evidence (e.g. "feedback in meetings came up as feeling personal several times this week").
+
+${rulesBlock(input)}`,
+    user: `Anonymous team summary:\n${JSON.stringify(input.summary ?? {}, null, 2)}\n\nGoals and core values with recent average ratings (1 to 5, oldest first):\n${JSON.stringify(input.goals ?? [], null, 2)}${managerAsk(input.request, "The manager wants topics about")}`,
     schema: obj({ topics: { type: "array", items: obj({ title: str, why: str }) } }),
   });
 }
@@ -210,50 +247,63 @@ async function subtopics(input: Json) {
   return await structured({
     model: SONNET,
     effort: "low",
-    system: `You outline a short team discussion training. Return 3 to 6 subtopics in teaching order with whole-minute estimates that add up to the total time. Titles are short (under 8 words) and specific to the topic, not generic.`,
-    user: `Topic: ${asString(input.topic, 200)}\nTotal time: ${minutes} minutes\nSlide contents the manager chose: ${asStrings(input.contents).join(", ")}\nTeam context: ${JSON.stringify(input.summary ?? {})}`,
+    system: `You outline a short team discussion training. Return subtopics in teaching order with whole-minute estimates that add up to the total time. Usually that's 3 to 6 subtopics, but the manager's request wins: if they ask for a specific number, or to add or remove one, do exactly that (up to 12). Titles are short (under 8 words), plain and specific to the topic, not generic. If the manager asked for a change, apply it to their current outline and keep what they didn't ask to change; re-split the minutes so they still add up to the total.
+
+${rulesBlock(input)}`,
+    user: `Topic: ${asString(input.topic, 200)}\nTotal time: ${minutes} minutes\nSlide contents the manager chose: ${asStrings(input.contents).join(", ")}\nTeam context: ${JSON.stringify(input.summary ?? {})}${managerAsk(input.request)}`,
     schema: obj({ subtopics: { type: "array", items: obj({ title: str, minutes: { type: "integer" } }) } }),
   });
 }
 
-// 4. Full slide deck, plus checked YouTube videos when asked for.
+// 4. Full deck plan (layout and words per slide), plus checked YouTube videos.
+// The app draws it in the training's theme as a real .pptx.
 async function deck(input: Json) {
   const topic = asString(input.topic, 200);
   const minutes = Number(input.minutes) || 10;
   const contents = asStrings(input.contents);
   const wantsVideo = contents.includes("video");
+  const useSurvey = input.summary !== null && input.summary !== undefined;
 
-  const deckPromise = structured<{ slides: Slide[] }>({
+  const deckPromise = structured<{ slides: Plan[] }>({
     model: OPUS,
     effort: "medium",
     maxTokens: 16000,
-    system: `You write slide decks for short team discussions that a manager presents and leads. The slides carry the discussion; the speaker notes tell the manager what to say, what to ask, and how long to spend.
+    system: `You plan slide decks for short team discussions that a manager presents and leads. The slides carry the discussion; the speaker notes tell the manager what to say, what to ask, and how long to spend. You pick a layout for each slide and write its words; the app draws the design.
 
-Rules:
-- Only include the slide types the manager chose. Every slide gets speaker notes with talking points and timing.
-- Bullets are short (under 12 words), plain, and specific to the topic and team context. 2 to 4 bullets per slide.
-- Discussion prompts are open questions. Use an empty string when a slide has none.
-- Scenarios are realistic for the team's kind of work and never point at a real person.
-- If the manager chose "video", include exactly one slide with kind "video" (title like "Watch: ..."); the app attaches a real, checked YouTube link to it, so don't invent one.
-- Slide minutes add up to the total time.`,
+Layouts:
+- title: opening slide. kicker (e.g. "Team discussion · 10 min"), title, subtitle.
+- bullets: title, bullets, and an optional Discuss box (prompt).
+- cols: two columns side by side (left/right, each a heading and bullets). Good for comparisons, do/don't, before/after.
+- statement: one big sentence in title. Good for a key idea or takeaway.
+- question: one big open question in title, with a short kicker like "Talk it over".
+- video: only if the manager chose "video": exactly one slide, title like "Watch: ...". The app attaches a real, checked YouTube video, so don't invent one.
+
+Always:
+- Only include the slide types the manager chose (kind). Start with a title slide when "intro" was chosen.
+- Use bullets in whatever form fits the topic: a checklist, numbered steps, or short points.
+- Leave fields a layout doesn't use empty.
+- Make one slide per subtopic plus any intro, video and wrap-up slides the manager chose. If the manager's instructions ask for a number of slides, or for adding or removing slides, follow that exactly (up to 20) and re-split the minutes so they still add up to the total.
+- The manager's instructions for this training win over the team rules.${useSurvey ? "" : "\n- The manager turned off survey results for this training: don't use or mention the team's survey, its concerns or its data."}
+
+${rulesBlock(input)}`,
     user: `Topic: ${topic}
 Total time: ${minutes} minutes
 Slide contents to include: ${contents.join(", ")}
 Subtopics in order (with minutes): ${JSON.stringify(input.subtopics ?? [])}
-Anonymous team context: ${JSON.stringify(input.summary ?? {})}`,
-    schema: obj({ slides: { type: "array", items: slideSchema } }),
+${useSurvey ? `Anonymous team context from this week's survey: ${JSON.stringify(input.summary)}` : "Team context: not used for this training."}${managerAsk(input.instructions, "The manager's instructions for this training")}`,
+    schema: obj({ slides: { type: "array", items: planSchema } }),
   });
 
   const [result, videos] = await Promise.all([deckPromise, wantsVideo ? findVideos(topic) : Promise.resolve([])]);
 
   // Attach checked videos; drop video slides we couldn't find a real video for.
   let v = 0;
-  const slides: Slide[] = [];
+  const slides: Plan[] = [];
   for (const s of result.slides) {
-    if (s.kind === "video") {
+    if (s.layout === "video" || s.kind === "video") {
       const video = videos[v++];
       if (!video) continue;
-      slides.push({ ...s, videoTitle: video.title, videoUrl: video.url });
+      slides.push({ ...s, layout: "video", kind: "video", video });
     } else {
       slides.push(s);
     }
@@ -305,27 +355,121 @@ async function findVideos(topic: string): Promise<{ url: string; title: string }
   }
 }
 
-// 5. Side-chat edit or "regenerate" for one slide. Returns a proposal the
-// manager accepts or rejects.
-async function revise(input: Json) {
-  const slide = (input.slide ?? {}) as Slide;
-  const { videoTitle, videoUrl, ...editable } = slide;
-  const out = await structured<{ summary: string; slide: Slide }>({
+// 5. Change one slide's design. The app sends a short list of the slide's
+// shapes (not its XML) and the AI sends back only the changes, which the app
+// writes into the .pptx. Much less to write than the whole slide, so faster.
+// No "or null" fields: structured answers allow only a few of those. Unused
+// fields are "" (text) or -1 (numbers) and are turned into null below.
+const num = { type: "number", description: "-1 if unchanged" };
+const text = { type: "string", description: "\"\" if unchanged" };
+const opSchema = obj({
+  op: { type: "string", enum: ["set", "add", "delete", "front", "back", "background"] },
+  id: { type: "string", description: "Shape id (set, delete, front, back), else \"\"" },
+  name: { type: "string", description: "add: a short name for the new shape, else \"\"" },
+  geom: { type: "string", description: "Preset shape (rect, roundRect, ellipse, triangle, rtTriangle, diamond, hexagon, chevron, homePlate, star5, wave), or \"\"" },
+  x: num, y: num, w: num, h: num,
+  fill: { type: "string", description: "Hex color like 0B57D0, \"none\", or \"\" if unchanged" },
+  line: { type: "string", description: "Outline hex color, \"none\", or \"\" if unchanged" },
+  lineWidth: { type: "number", description: "Outline width in points, -1 if unchanged" },
+  text: { type: "string", description: "New text, one line per paragraph, or \"\" if unchanged" },
+  font: text,
+  size: { type: "number", description: "Font size in points, -1 if unchanged" },
+  bold: { type: "string", enum: ["", "yes", "no"] },
+  color: { type: "string", description: "Text hex color, or \"\" if unchanged" },
+  align: { type: "string", enum: ["", "l", "ctr", "r"] },
+});
+
+type RawOp = Record<string, string | number>;
+const toOp = (o: RawOp) => {
+  const s = (k: string) => (typeof o[k] === "string" && o[k] !== "" ? (o[k] as string) : null);
+  const n = (k: string) => (typeof o[k] === "number" && (o[k] as number) >= 0 ? (o[k] as number) : null);
+  return {
+    op: o.op, id: s("id"), name: s("name"), geom: s("geom"),
+    x: n("x"), y: n("y"), w: n("w"), h: n("h"),
+    fill: s("fill"), line: s("line"), lineWidth: n("lineWidth"),
+    text: s("text"), font: s("font"), size: n("size"),
+    bold: o.bold === "yes" ? true : o.bold === "no" ? false : null,
+    color: s("color"), align: s("align"),
+  };
+};
+
+async function slide(input: Json) {
+  const theme = input.theme as Json | null;
+  const out = await structured<{ summary: string; ops: RawOp[] }>({
     model: SONNET,
-    effort: "medium",
-    system: `You help a manager edit one slide of a team discussion deck. Apply the manager's request to the slide and return the full revised slide plus a one-line summary of what you changed (under 15 words, starting with a verb). Keep everything the request doesn't ask to change. Keep bullets short and plain. Use an empty string for a missing prompt.`,
+    effort: "low",
+    maxTokens: 6000,
+    system: `You change the design of one PowerPoint slide for a manager. You get the slide as a list of shapes (positions and sizes in points; the slide is ${Number(input.width) || 960} x ${Number(input.height) || 540}) and a request. Reply with only the changes as a list of operations, plus a one-line summary (under 15 words, starting with a verb, plain words).
+
+Operations (fill only the fields you use; leave text fields "" and number fields -1):
+- set: change shape \`id\`: any of x, y, w, h, geom, fill, line, lineWidth, text, font, size, bold, color, align.
+- add: a new shape with geom, x, y, w, h, and optionally fill, line, text and text styling. Use it for decorative shapes, cards, dividers, callouts.
+- delete: remove shape \`id\` (only when asked, or when it's clearly in the way of the request).
+- front / back: move shape \`id\` in front of or behind the others.
+- background: set the slide background to \`fill\`.
+
+Rules:
+- Pictures and videos can only be moved, resized, deleted or reordered.
+- Change only what the request needs; keep every other shape as is.
+- Keep shapes inside the slide, text readable (good contrast, at least 12 pt) and not overlapping other text.
+- Shapes named "deco" are decorative; text shapes named "sp:..." hold the slide's content.
+${theme ? `\nThe deck uses the "${theme.name}" theme: heading font ${theme.headFont}, body font ${theme.bodyFont}, colors ${JSON.stringify(theme.colors)}. Stay within it unless the manager asks otherwise.` : "\nThis is the manager's own uploaded deck: match its existing fonts and colors unless asked otherwise."}
+
+${rulesBlock(input)}`,
     user: `Training topic: ${asString(input.topic, 200)}
 Deck outline: ${asStrings(input.outline).map((t, i) => `${i + 1}. ${t}`).join(" | ")}
-Slide ${Number(input.index) + 1}:
-${JSON.stringify(editable, null, 2)}
+This is slide ${Number(input.index) + 1}.
 
-Manager's request: ${asString(input.request, 1000)}`,
-    schema: obj({ summary: str, slide: slideSchema }),
+Slide: ${JSON.stringify(input.slide ?? {}).slice(0, 60000)}
+
+Manager's request: ${asString(input.request, 2000)}`,
+    schema: obj({ summary: str, ops: { type: "array", items: opSchema } }),
   });
-  return { summary: out.summary, slide: { ...out.slide, videoTitle, videoUrl } };
+  return { summary: out.summary, ops: out.ops.map(toOp) };
 }
 
-const JOBS: Record<string, (input: Json) => Promise<unknown>> = { analyze, topics, subtopics, deck, revise };
+// 6. Change only the words on one slide: the fast path for requests about
+// wording, tone or length (and Regenerate). Design stays exactly as is.
+async function words(input: Json) {
+  return await structured<{ summary: string; boxes: { id: string; text: string }[]; notes: string | null }>({
+    model: SONNET,
+    effort: "low",
+    maxTokens: 4000,
+    system: `You rewrite the words on one slide of a team training for a manager. You get the slide's text boxes (id, what the box is, current text) and its speaker notes. Apply the request and return only the boxes you changed (same id, full new text, one line per paragraph), the new speaker notes if they should change (else null), and a one-line summary of what you changed (under 15 words, starting with a verb, plain words).
+
+Keep each box about the same length as before so it still fits its space, unless the request is about length. Keep "Discuss: " at the start of a discussion prompt.
+
+${rulesBlock(input)}`,
+    user: `Training topic: ${asString(input.topic, 200)}
+Deck outline: ${asStrings(input.outline).map((t, i) => `${i + 1}. ${t}`).join(" | ")}
+This is slide ${Number(input.index) + 1}.
+
+Text boxes: ${JSON.stringify(input.boxes ?? []).slice(0, 30000)}
+Speaker notes: ${asString(input.notes, 6000)}
+
+Manager's request: ${asString(input.request, 2000)}`,
+    schema: obj({ summary: str, boxes: { type: "array", items: obj({ id: str, text: str }) }, notes: { type: ["string", "null"] } }),
+  });
+}
+
+// 7. Is this message an instruction about the slides, and is it only about wording? A fast check before the
+// slow slide edit, so "hi" or "name my dog" get a quick answer instead.
+async function check(input: Json) {
+  return await structured<{ related: boolean; wordingOnly: boolean }>({
+    model: HAIKU,
+    effort: "low",
+    maxTokens: 200,
+    system: `A manager is editing the slides of a team training in a slide editor. Decide if their message is an instruction for changing the slides: their wording, content, design, layout, colors, fonts, shapes, length, tone, order, speaker notes or timing. Short or vague edit requests count ("shorter", "more fun", "fix it", "make it pop"). Also say whether it only changes words (wording, tone, length, simpler language) or also the design (layout, colors, fonts, shapes, sizes, positions). Greetings, small talk, questions or requests about anything else don't ("hi", "pizza", "what should I do tomorrow?", "give me a name for a dog").`,
+    user: `Training topic: ${asString(input.topic, 200)}
+Message: ${asString(input.request, 2000)}`,
+    schema: obj({
+      related: { type: "boolean" },
+      wordingOnly: { type: "boolean", description: "true if the request only changes words, tone or length, not layout, colors, fonts, shapes or sizes" },
+    }),
+  });
+}
+
+const JOBS: Record<string, (input: Json) => Promise<unknown>> = { analyze, topics, subtopics, deck, slide, words, check };
 
 // ---------- HTTP ----------
 

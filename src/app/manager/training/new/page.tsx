@@ -5,10 +5,15 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
 import { contentOptions, suggestSubtopics, teamSummary, topicSuggestions, type ContentId } from "@/lib/data";
-import { aiErrorMessage, toSlide, useAI } from "@/lib/ai";
+import { activeRules, aiErrorMessage, toDeckSlide, useAI } from "@/lib/ai";
+import { buildDeck } from "@/lib/deck";
+import { putDeck } from "@/lib/deckStore";
+import { themes } from "@/lib/themes";
 import { btn, inputCls, MinutesInput, PageBody, PageHeader, Panel } from "@/components/ui";
 import { Icon } from "@/components/Icon";
 import { useFlip } from "@/lib/useFlip";
+import { AiWait } from "@/components/AiWait";
+import { DragHandle, moved, SortableAnnouncer, useSortable } from "@/components/Sortable";
 
 type Sub = { id: string; title: string; minutes: number };
 let subSeq = 0;
@@ -20,12 +25,18 @@ const steps = [
   { label: "Length", hint: "How long to discuss" },
   { label: "Slide contents", hint: "What to include" },
   { label: "Subtopics", hint: "Outline and timing" },
+  { label: "Instructions", hint: "Anything the AI should know" },
   { label: "Generate", hint: "Review and create" },
 ];
 
 export default function NewTraining() {
   const router = useRouter();
-  const { update, goals } = useStore();
+  const { update, goals, team } = useStore();
+  const rules = activeRules(team.rules);
+  const [topicAsk, setTopicAsk] = useState(""); // "Suggest topics about…"
+  const [outlineAsk, setOutlineAsk] = useState(""); // "Change the outline…"
+  const [instructions, setInstructions] = useState("");
+  const [useSurvey, setUseSurvey] = useState(true);
   const ai = useAI();
   const [step, setStep] = useState(0);
   const [picked, setPicked] = useState(0); // index into topics, or -1 for custom
@@ -36,7 +47,26 @@ export default function NewTraining() {
   const [custom, setCustom] = useState("");
   const [minutes, setMinutes] = useState(10);
   const [contents, setContents] = useState<ContentId[]>(["intro", "idea", "discussion", "scenario", "video", "wrap-up"]);
-  const [subs, setSubs] = useState<Sub[] | null>(null);
+  // Subtopics keep their own undo history. Typing in one field counts as one step.
+  const [hist, setHist] = useState<{ past: Sub[][]; present: Sub[] | null; future: Sub[][]; last: string | null }>({
+    past: [],
+    present: null,
+    future: [],
+    last: null,
+  });
+  const subs = hist.present;
+  const resetSubs = (v: Sub[] | null) => setHist({ past: [], present: v, future: [], last: null });
+  const changeSubs = (fn: (cur: Sub[]) => Sub[], key: string | null = null) =>
+    setHist((h) => {
+      const cur = h.present ?? [];
+      const next = fn(cur);
+      const merge = key !== null && key === h.last;
+      return { past: merge ? h.past : [...h.past, cur], present: next, future: [], last: key };
+    });
+  const undo = () =>
+    setHist((h) => (h.past.length ? { past: h.past.slice(0, -1), present: h.past[h.past.length - 1], future: [h.present ?? [], ...h.future], last: null } : h));
+  const redo = () =>
+    setHist((h) => (h.future.length ? { past: [...h.past, h.present ?? []], present: h.future[0], future: h.future.slice(1), last: null } : h));
   const [subsFor, setSubsFor] = useState(""); // topic + length the subtopics were planned for
   const [subsLoading, setSubsLoading] = useState(false);
   const [subsError, setSubsError] = useState("");
@@ -47,12 +77,17 @@ export default function NewTraining() {
   const subtopics = subs ?? [];
   const register = useFlip(subtopics.map((s) => s.id));
   const totalMin = subtopics.reduce((a, s) => a + s.minutes, 0);
+  const sortable = useSortable(subtopics.length, (from, to) =>
+    changeSubs((cur) => moved(cur, from, to), `move:${subtopics[from]?.id}`),
+  );
 
-  const loadTopics = async () => {
+  const loadTopics = async (request = "") => {
     setTopicsState("loading");
     setTopicsError("");
     try {
       const { topics: list } = await ai.run("topics", {
+        request,
+        rules,
         summary: teamSummary,
         goals: goals
           .filter((g) => !g.archived)
@@ -60,6 +95,7 @@ export default function NewTraining() {
       });
       if (!list.length) throw new Error("The AI didn't suggest any topics.");
       setTopics(list);
+      setPicked(0);
       setTopicsState("ready");
     } catch (e) {
       setTopics(topicSuggestions.map((t) => ({ ...t })));
@@ -73,18 +109,25 @@ export default function NewTraining() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const planSubtopics = async () => {
+  const planSubtopics = async (request = "") => {
     const key = `${topic}|${minutes}`;
-    if (subs && subsFor === key) return;
+    if (subs && subsFor === key && !request) return;
     setSubsFor(key);
-    setSubs(null);
+    resetSubs(null);
     setSubsLoading(true);
     setSubsError("");
     try {
-      const { subtopics: list } = await ai.run("subtopics", { topic, minutes, contents, summary: teamSummary });
-      setSubs(withIds(list.map((s) => ({ title: s.title, minutes: Math.max(1, Math.round(s.minutes)) }))));
+      const { subtopics: list } = await ai.run("subtopics", {
+        topic,
+        minutes,
+        contents,
+        summary: teamSummary,
+        request: request ? `${request}\nCurrent outline: ${subtopics.map((x) => `${x.title} (${x.minutes} min)`).join("; ")}` : "",
+        rules,
+      });
+      resetSubs(withIds(list.map((s) => ({ title: s.title, minutes: Math.max(1, Math.round(s.minutes)) }))));
     } catch (e) {
-      setSubs(withIds(suggestSubtopics(topic, minutes)));
+      resetSubs(withIds(suggestSubtopics(topic, minutes)));
       setSubsError(aiErrorMessage(e));
     } finally {
       setSubsLoading(false);
@@ -96,12 +139,6 @@ export default function NewTraining() {
     setStep(n);
   };
 
-  const move = (i: number, dir: -1 | 1) => {
-    const n = [...subtopics];
-    [n[i + dir], n[i]] = [n[i], n[i + dir]];
-    setSubs(n);
-  };
-
   const generate = async () => {
     setGenerating(true);
     setGenError("");
@@ -111,14 +148,30 @@ export default function NewTraining() {
         minutes,
         contents,
         subtopics: subtopics.map(({ title, minutes }) => ({ title, minutes })),
-        summary: teamSummary,
+        summary: useSurvey ? teamSummary : null,
+        instructions: instructions.trim(),
+        rules,
       });
       if (!slides.length) throw new Error("The AI returned an empty deck. Try again.");
+      const plan = slides.map(toDeckSlide);
+      const theme = team.theme;
+      const transition = themes[theme].transition;
       const id = `t${Date.now()}`;
+      await putDeck(id, await buildDeck(plan, theme, transition, topic));
       update((s) => ({
         ...s,
         trainings: [
-          { id, topic, minutes, status: "draft", sharedWithTeam: false, slides: slides.map(toSlide) },
+          {
+            id,
+            topic,
+            minutes,
+            status: "draft",
+            sharedWithTeam: false,
+            theme,
+            transition,
+            source: "generated",
+            slides: plan.map((x) => ({ kind: x.kind, title: x.title, bullets: [], notes: x.notes, minutes: x.minutes })),
+          },
           ...s.trainings,
         ],
       }));
@@ -176,13 +229,14 @@ export default function NewTraining() {
           </nav>
 
           <Panel
-            title={["Choose a topic", "Set the length", "Choose slide contents", "Plan the subtopics", "Review and generate"][step]}
+            title={["Choose a topic", "Set the length", "Choose slide contents", "Plan the subtopics", "Instructions for the AI", "Review and generate"][step]}
             subtitle={
               [
                 "Ranked by what this week's team summary shows the team needs most",
                 "Most team discussions run 5 to 10 minutes",
                 "Every slide includes speaker notes with talking points and timing",
                 `Fit to ${minutes} minutes · reorder, rename or retime each one`,
+                "Optional. These win over your team's AI rules for this training",
                 "Check the details, then generate the slide deck",
               ][step]
             }
@@ -190,14 +244,12 @@ export default function NewTraining() {
           >
             <div className="p-5">
               {step === 0 && topicsState === "loading" && (
-                <p role="status" className="mb-3 text-sm text-muted">
-                  Reading this week&apos;s summary and suggesting topics…
-                </p>
+                <AiWait className="mb-3" label="Reading this week's summary and suggesting topics…" seconds={5} />
               )}
               {step === 0 && topicsState === "failed" && (
                 <p role="alert" className="mb-3 flex flex-wrap items-center gap-2 text-sm text-warn">
                   {topicsError} Showing sample topics instead.
-                  <button type="button" className={btn.ghost} onClick={loadTopics}>
+                  <button type="button" className={btn.ghost} onClick={() => loadTopics(topicAsk)}>
                     Try again
                   </button>
                 </p>
@@ -266,6 +318,31 @@ export default function NewTraining() {
                 </fieldset>
               )}
 
+              {step === 0 && (
+                <form
+                  className="mt-4 flex flex-wrap items-end gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (topicAsk.trim()) loadTopics(topicAsk.trim());
+                  }}
+                >
+                  <label className="flex min-w-0 flex-[1_1_18rem] flex-col gap-1.5 text-sm font-medium" htmlFor="topic-ask">
+                    Suggest topics about…
+                    <input
+                      id="topic-ask"
+                      value={topicAsk}
+                      onChange={(e) => setTopicAsk(e.target.value)}
+                      placeholder="e.g. running meetings, or something for new hires"
+                      className={inputCls + " font-normal"}
+                    />
+                  </label>
+                  <button type="submit" className={btn.secondary} disabled={!topicAsk.trim() || topicsState === "loading"}>
+                    <Icon name="sparkle" size={16} />
+                    Suggest
+                  </button>
+                </form>
+              )}
+
               {step === 1 && (
                 <div className="flex max-w-md flex-col gap-4">
                   <label className="flex flex-col gap-3 text-sm">
@@ -279,7 +356,7 @@ export default function NewTraining() {
                       max={30}
                       step={5}
                       value={minutes}
-                      onChange={(e) => { setMinutes(Number(e.target.value)); setSubs(null); }}
+                      onChange={(e) => { setMinutes(Number(e.target.value)); resetSubs(null); }}
                       className="w-full accent-brand"
                     />
                     <span className="flex justify-between text-xs text-muted">
@@ -314,16 +391,24 @@ export default function NewTraining() {
 
               {step === 3 && (
                 <div className="flex flex-col gap-3">
-                  <div className="flex items-center justify-between text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <span className="flex items-center gap-2">
+                      <button type="button" className={btn.secondary} onClick={undo} disabled={!hist.past.length}>
+                        <Icon name="undo" size={18} />
+                        Undo
+                      </button>
+                      <button type="button" className={btn.secondary} onClick={redo} disabled={!hist.future.length}>
+                        <Icon name="redo" size={18} />
+                        Redo
+                      </button>
+                    </span>
                     <span className="text-muted">{subtopics.length} subtopics</span>
                     <span className={totalMin > minutes ? "font-medium text-warn" : "text-muted"}>
                       {totalMin} of {minutes} min planned
                     </span>
                   </div>
                   {subsLoading && (
-                    <p role="status" className="text-sm text-muted">
-                      Planning subtopics for {minutes} minutes…
-                    </p>
+                    <AiWait label={`Planning subtopics for ${minutes} minutes…`} seconds={10} />
                   )}
                   {subsError && (
                     <p role="alert" className="text-sm text-warn">
@@ -334,14 +419,18 @@ export default function NewTraining() {
                     {subtopics.map((s, i) => (
                       <li
                         key={s.id}
-                        ref={register(s.id)}
+                        ref={(el) => { register(s.id)(el); sortable.itemRef(i)(el); }}
                         className="relative flex flex-wrap items-center gap-2 border-b border-line bg-surface px-2 py-1.5 last:border-b-0"
                       >
+                        <DragHandle {...sortable.handleProps(i, s.title)} active={sortable.isActive(i)} />
                         <span className="w-6 text-center text-xs font-medium text-muted">{i + 1}</span>
                         <input
                           aria-label={`Subtopic ${i + 1}`}
                           value={s.title}
-                          onChange={(e) => setSubs(subtopics.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            changeSubs((cur) => cur.map((x) => (x.id === s.id ? { ...x, title: v } : x)), `title:${s.id}`);
+                          }}
                           className="min-h-10 min-w-0 flex-[1_1_220px] rounded-md border border-transparent px-2 text-sm hover:border-line focus:border-brand focus:outline-none"
                         />
                         <span className="flex items-center gap-1.5 text-sm text-muted">
@@ -349,28 +438,16 @@ export default function NewTraining() {
                             aria-label={`Minutes for subtopic ${i + 1}`}
                             value={s.minutes}
                             max={30}
-                            onChange={(n) => setSubs(subtopics.map((x, j) => (j === i ? { ...x, minutes: n } : x)))}
+                            onChange={(n) => changeSubs((cur) => cur.map((x) => (x.id === s.id ? { ...x, minutes: n } : x)), `minutes:${s.id}`)}
                             className="min-h-10 w-12 rounded-md border border-line-strong px-2 text-center text-ink"
                           />
                           min
                         </span>
                         <span className="flex">
-                          <button type="button" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)} className={btn.icon}>
-                            <Icon name="up" />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label="Move down"
-                            disabled={i === subtopics.length - 1}
-                            onClick={() => move(i, 1)}
-                            className={btn.icon}
-                          >
-                            <Icon name="down" />
-                          </button>
                           <button
                             type="button"
                             aria-label={`Remove ${s.title}`}
-                            onClick={() => setSubs(subtopics.filter((_, j) => j !== i))}
+                            onClick={() => changeSubs((cur) => cur.filter((x) => x.id !== s.id))}
                             className={btn.icon}
                           >
                             <Icon name="trash" size={16} />
@@ -381,16 +458,79 @@ export default function NewTraining() {
                   </ol>
                   <button
                     type="button"
-                    onClick={() => setSubs([...subtopics, ...withIds([{ title: "New subtopic", minutes: 2 }])])}
+                    onClick={() => changeSubs((cur) => [...cur, ...withIds([{ title: "New subtopic", minutes: 2 }])])}
                     className={btn.ghost + " self-start"}
                   >
                     <Icon name="plus" size={16} />
                     Add subtopic
                   </button>
+                  <SortableAnnouncer text={sortable.announce} />
+                  <form
+                    className="flex flex-wrap items-end gap-2 border-t border-line pt-4"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (outlineAsk.trim()) {
+                        planSubtopics(outlineAsk.trim());
+                        setOutlineAsk("");
+                      }
+                    }}
+                  >
+                    <label className="flex min-w-0 flex-[1_1_18rem] flex-col gap-1.5 text-sm font-medium" htmlFor="outline-ask">
+                      Change the outline…
+                      <input
+                        id="outline-ask"
+                        value={outlineAsk}
+                        onChange={(e) => setOutlineAsk(e.target.value)}
+                        placeholder="e.g. Add a role-play and cut the intro to 1 minute"
+                        className={inputCls + " font-normal"}
+                      />
+                    </label>
+                    <button type="submit" className={btn.secondary} disabled={!outlineAsk.trim() || subsLoading}>
+                      <Icon name="sparkle" size={16} />
+                      Re-plan
+                    </button>
+                  </form>
                 </div>
               )}
 
               {step === 4 && (
+                <div className="flex flex-col gap-5">
+                  <label className="flex flex-col gap-1.5 text-sm font-medium" htmlFor="ai-instructions">
+                    Anything the AI should know?
+                    <textarea
+                      id="ai-instructions"
+                      rows={4}
+                      value={instructions}
+                      onChange={(e) => setInstructions(e.target.value)}
+                      placeholder="e.g. No more than 5 bullets per slide, and vary the design."
+                      className={inputCls + " py-2 font-normal"}
+                    />
+                  </label>
+                  <label className="flex min-h-11 cursor-pointer items-center gap-2 text-base">
+                    <input type="checkbox" className="h-5 w-5 accent-[#0842a0]" checked={useSurvey} onChange={(e) => setUseSurvey(e.target.checked)} />
+                    Consider survey results in presentation design
+                  </label>
+                  <div className="rounded-xl bg-surface p-4">
+                    <h3 className="mb-2 flex flex-wrap items-center justify-between gap-2 text-base font-medium">
+                      Your team&apos;s AI rules
+                      <Link href="/manager/goals/?settings=1" className="text-sm font-medium">
+                        Edit in Team settings
+                      </Link>
+                    </h3>
+                    {rules.length ? (
+                      <ul className="flex list-disc flex-col gap-1 pl-5 text-sm text-muted">
+                        {rules.map((x) => (
+                          <li key={x}>{x}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-sm text-muted">No rules are turned on.</p>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {step === 5 && (
                 <dl className="divide-y divide-line rounded-md border border-line text-sm">
                   {[
                     ["Topic", topic],
@@ -398,6 +538,9 @@ export default function NewTraining() {
                     ["Format", "Discussion slides (.pptx)"],
                     ["Slide contents", contentOptions.filter((c) => contents.includes(c.id)).map((c) => c.label).join(", ")],
                     ["Subtopics", subtopics.map((s) => `${s.title} (${s.minutes} min)`).join(" · ")],
+                    ["Theme", `${themes[team.theme].name} (team default, change it in the editor)`],
+                    ["Instructions", instructions.trim() || "None"],
+                    ["Survey results", useSurvey ? "Considered" : "Not used"],
                   ].map(([k, v]) => (
                     <div key={k} className="grid gap-1 px-4 py-3 sm:grid-cols-[160px_1fr]">
                       <dt className="text-muted">{k}</dt>
@@ -406,13 +549,14 @@ export default function NewTraining() {
                   ))}
                 </dl>
               )}
-              {step === 4 && (
+              {step === 5 && !generating && (
                 <p className="mt-3 text-sm text-muted">
                   AI writes the deck and speaker notes. If you chose videos, it searches YouTube and checks each link
-                  exists before it goes on a slide. This can take up to a minute.
+                  exists before it goes on a slide.
                 </p>
               )}
-              {step === 4 && genError && (
+              {step === 5 && generating && <AiWait className="mt-3" label="Writing your slides and speaker notes…" seconds={45} />}
+              {step === 5 && genError && (
                 <p role="alert" className="mt-3 rounded-md border border-[#f3c1bd] bg-[#fdf0ef] p-3 text-sm text-[#b42318]">
                   {genError}
                 </p>
@@ -429,7 +573,7 @@ export default function NewTraining() {
                   Back
                 </button>
               )}
-              {step < 4 ? (
+              {step < 5 ? (
                 <button
                   type="button"
                   className={btn.primary}

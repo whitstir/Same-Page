@@ -3,6 +3,8 @@
 // steps call Claude through src/lib/ai.tsx; the templates below are only
 // used as a fallback when the AI can't be reached.
 
+import type { ThemeId, TransitionId } from "./themes";
+
 export type Goal = {
   id: string;
   kind: "goal" | "core value";
@@ -25,6 +27,7 @@ export type Slide = {
   videoUrl?: string;
   notes: string;
   minutes: number;
+  custom?: boolean; // the AI changed this slide's design (a theme change would replace it)
 };
 
 export type TrainingStatus = "draft" | "published" | "completed";
@@ -36,8 +39,29 @@ export type Training = {
   status: TrainingStatus;
   discussionDate?: string; // yyyy-mm-dd
   sharedWithTeam: boolean; // manager approved sharing the slides after the discussion
+  // Summaries of the slides (titles, notes, minutes). The slides themselves
+  // are the training's .pptx file, stored by src/lib/deckStore.ts.
   slides: Slide[];
+  theme?: ThemeId; // unset: the team's default theme
+  transition?: TransitionId | "original";
+  source?: "generated" | "uploaded";
 };
+
+// Rules the AI follows for every training unless the manager's instructions
+// for one training say otherwise. Edited in Team settings.
+export type AiRule = { id: string; text: string; on: boolean; builtIn: boolean };
+
+export const defaultRules: AiRule[] = [
+  { id: "voice", text: "Write like a manager talking to their own team: short, casual, contractions are fine. Skip buzzwords like leverage, foster, empower or synergy." },
+  { id: "bullet-count", text: "Use as many bullets as the slide needs, but keep it easy to read." },
+  { id: "bullet-length", text: "Keep each bullet under 12 words. Short sentences are fine." },
+  { id: "bullet-style", text: "Use a checklist or numbered steps, whichever fits the topic." },
+  { id: "notes", text: "Every slide gets speaker notes: what to say, what to ask, and about how long to spend." },
+  { id: "questions", text: "Discussion questions are open-ended, never yes/no." },
+  { id: "scenarios", text: "Scenarios feel like our team's real work but never point at a real person." },
+  { id: "time", text: "Slide times add up to the training length." },
+  { id: "layouts", text: "Vary the layouts so no two slides in a row look the same." },
+].map((r) => ({ ...r, on: true, builtIn: true }));
 
 export const team = { name: "Product Design", manager: "Jordan Lee", size: 9 };
 
@@ -62,6 +86,8 @@ export type TeamSetup = {
   surveyOpens: string;
   surveyCloses: string;
   reminder: string;
+  theme: ThemeId; // default slide theme for new trainings
+  rules: AiRule[];
 };
 
 export const initialTeamSetup: TeamSetup = {
@@ -70,6 +96,8 @@ export const initialTeamSetup: TeamSetup = {
   surveyOpens: "Monday, 9 AM",
   surveyCloses: "Friday, 5 PM",
   reminder: "Email on the day it opens",
+  theme: "clean",
+  rules: defaultRules,
 };
 
 export const surveyOpenOptions = ["Monday, 9 AM", "Tuesday, 9 AM", "Friday, 9 AM"];
@@ -132,6 +160,39 @@ export const teamSummary = {
   issues: ["Several people mentioned workload in the last two weeks of the quarter"],
   topNeed: "giving and receiving feedback",
 };
+
+// Demo history of past weekly summaries, newest first. The first is this week's.
+export const weeklySummaries = [
+  { week: "Nov 16", ...teamSummary },
+  {
+    week: "Nov 9",
+    wins: ["The new review checklist cut back-and-forth on specs", "Two people said pairing sessions helped them get unstuck"],
+    friction: ["Feedback rounds ran long", "Some engineering questions waited a day for an answer"],
+    issues: ["Quarter-end deadlines are starting to stack up"],
+    topNeed: "keeping feedback rounds short",
+  },
+  {
+    week: "Nov 2",
+    wins: ["The launch kickoff gave everyone a clear picture of the plan"],
+    friction: ["Specs changed after handoff without notice", "Meeting notes weren't shared"],
+    issues: ["One person felt left out of a design decision"],
+    topNeed: "sharing decisions with the whole team",
+  },
+  {
+    week: "Oct 26",
+    wins: ["Design critique felt respectful and useful", "Handoff docs were clearer than last month"],
+    friction: ["Too many meetings on Tuesday and Wednesday"],
+    issues: ["Workload is uneven across the team"],
+    topNeed: "protecting focus time",
+  },
+  {
+    week: "Oct 19",
+    wins: ["People helped each other finish the audit on time"],
+    friction: ["Unclear who owns the icon library"],
+    issues: [],
+    topNeed: "clear ownership of shared work",
+  },
+];
 
 export const topicSuggestions = [
   { title: "Giving feedback that lands", why: "feedback in meetings came up as feeling personal several times this week" },

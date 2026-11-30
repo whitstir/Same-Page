@@ -7,6 +7,9 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 import { btn, inputCls, Modal } from "@/components/ui";
 import type { Slide } from "./data";
+import type { DeckSlide } from "./deck";
+import type { LayoutId } from "./themes";
+import type { SlideOp } from "./pptxDoc";
 
 export const AI_URL =
   process.env.NEXT_PUBLIC_AI_URL ?? "https://rpiwqnrqywqoiluimtwk.supabase.co/functions/v1/ai";
@@ -25,7 +28,21 @@ export type CheckInAnalysis = {
   trainingNeeds: string[];
 };
 
-type AiSlide = Omit<Slide, "prompt"> & { prompt: string };
+/** A slide as the AI plans it: empty strings and lists mean "not used". */
+export type AiDeckSlide = {
+  layout: LayoutId;
+  kind: Slide["kind"];
+  title: string;
+  kicker: string;
+  subtitle: string;
+  bullets: string[];
+  prompt: string;
+  left: { heading: string; bullets: string[] };
+  right: { heading: string; bullets: string[] };
+  notes: string;
+  minutes: number;
+  video?: { title: string; url: string };
+};
 
 type Jobs = {
   analyze: {
@@ -37,33 +54,73 @@ type Jobs = {
     };
     output: CheckInAnalysis;
   };
-  topics: { input: { summary: unknown; goals: unknown }; output: { topics: { title: string; why: string }[] } };
+  topics: {
+    input: { summary: unknown; goals: unknown; request: string; rules: string[] };
+    output: { topics: { title: string; why: string }[] };
+  };
   subtopics: {
-    input: { topic: string; minutes: number; contents: string[]; summary: unknown };
+    input: { topic: string; minutes: number; contents: string[]; summary: unknown; request: string; rules: string[] };
     output: { subtopics: { title: string; minutes: number }[] };
   };
   deck: {
-    input: { topic: string; minutes: number; contents: string[]; subtopics: { title: string; minutes: number }[]; summary: unknown };
-    output: { slides: AiSlide[]; videoNote: string };
+    input: {
+      topic: string;
+      minutes: number;
+      contents: string[];
+      subtopics: { title: string; minutes: number }[];
+      summary: unknown; // null when the manager turned off "Consider survey results"
+      instructions: string;
+      rules: string[];
+    };
+    output: { slides: AiDeckSlide[]; videoNote: string };
   };
-  revise: {
-    input: { topic: string; outline: string[]; index: number; slide: Slide; request: string };
-    output: { summary: string; slide: AiSlide };
+  // Change one slide's design: gets a short shape list, returns only the changes.
+  slide: {
+    input: {
+      slide: unknown;
+      width: number;
+      height: number;
+      topic: string;
+      outline: string[];
+      index: number;
+      request: string;
+      theme: { name: string; headFont: string; bodyFont: string; colors: Record<string, string> } | null;
+      rules: string[];
+    };
+    output: { summary: string; ops: SlideOp[] };
   };
+  // Change only the words on one slide (fast path).
+  words: {
+    input: { boxes: { id: string; label: string; text: string }[]; notes: string; topic: string; outline: string[]; index: number; request: string; rules: string[] };
+    output: { summary: string; boxes: { id: string; text: string }[]; notes: string | null };
+  };
+  // Is a message an instruction about the slides?
+  check: { input: { topic: string; request: string }; output: { related: boolean; wordingOnly: boolean } };
 };
 
 export type Job = keyof Jobs;
 
-/** Turns the AI's "" for "no prompt" back into the app's undefined. */
-export function toSlide(s: AiSlide): Slide {
+/** Turns the AI's empty strings and lists back into a deck plan. */
+export function toDeckSlide(s: AiDeckSlide): DeckSlide {
+  const col = (c: { heading: string; bullets: string[] }) => (c.heading || c.bullets.length ? c : undefined);
   return {
-    ...s,
-    prompt: s.prompt?.trim() ? s.prompt : undefined,
-    videoTitle: s.videoTitle || undefined,
-    videoUrl: s.videoUrl || undefined,
+    layout: s.layout,
+    kind: s.kind,
+    title: s.title,
+    kicker: s.kicker || undefined,
+    subtitle: s.subtitle || undefined,
+    bullets: s.bullets.length ? s.bullets : undefined,
+    prompt: s.prompt.trim() || undefined,
+    left: col(s.left),
+    right: col(s.right),
+    video: s.video,
+    notes: s.notes,
     minutes: Math.max(1, Math.round(s.minutes || 1)),
   };
 }
+
+/** The team's AI rules that are turned on, as plain sentences. */
+export const activeRules = (rules: { text: string; on: boolean }[]) => rules.filter((r) => r.on && r.text.trim()).map((r) => r.text.trim());
 
 export class AiCancelled extends Error {
   constructor() {

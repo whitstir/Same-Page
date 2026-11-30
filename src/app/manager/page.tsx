@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { formatDate, teamSummary, type Training } from "@/lib/data";
-import { downloadPptx } from "@/lib/pptx";
+import { deleteDeck, downloadTraining } from "@/lib/deckStore";
 import { btn, ButtonLink, ConfirmDelete, Modal, PageBody, PageHeader, Panel, ShowMore, Tag, useShowMore } from "@/components/ui";
 import { Icon } from "@/components/Icon";
+import { TrainingSteps } from "@/components/TrainingSteps";
 
 function status(t: Training) {
   if (t.status === "draft") return <Tag>Draft</Tag>;
@@ -133,7 +134,7 @@ export default function Overview() {
 }
 
 function TrainingsPanel() {
-  const { trainings, updateTraining, remove } = useStore();
+  const { trainings, updateTraining, remove, team } = useStore();
   const paging = useShowMore(trainings.length);
   const [deleting, setDeleting] = useState<Training | null>(null);
   const [viewAll, setViewAll] = useState(false);
@@ -154,7 +155,7 @@ function TrainingsPanel() {
           <li key={t.id} className="flex flex-wrap items-center gap-3 border-t-2 border-canvas px-5 py-3 first:border-t-0">
             <span className="flex min-w-0 flex-[1_1_16rem] flex-col items-start gap-1">
               <span className="text-lg font-medium">{t.topic}</span>
-              {status(t)}
+              <TrainingSteps t={t} compact />
             </span>
             <span className="flex flex-wrap items-center gap-1">
               {t.status === "published" && (
@@ -175,7 +176,7 @@ function TrainingsPanel() {
               <Link href={`/manager/training/edit/?id=${t.id}`} className={btn.ghost} aria-label={`Edit ${t.topic}`}>
                 Edit
               </Link>
-              <button type="button" onClick={() => downloadPptx(t)} aria-label={`Download ${t.topic} as PowerPoint`} title="Download .pptx" className={btn.icon}>
+              <button type="button" onClick={() => downloadTraining(t, team.theme)} aria-label={`Download ${t.topic} as PowerPoint`} title="Download .pptx" className={btn.icon}>
                 <Icon name="download" size={20} />
               </button>
               <button type="button" onClick={() => setDeleting(t)} aria-label={`Delete ${t.topic}`} title="Delete" className={btn.icon}>
@@ -213,6 +214,7 @@ function TrainingsPanel() {
         onConfirm={() => {
           const t = deleting!;
           setDeleting(null);
+          deleteDeck(t.id).catch(() => {});
           remove(`"${t.topic}" permanently deleted`, (s) => ({ ...s, trainings: s.trainings.filter((x) => x.id !== t.id) }));
         }}
       />

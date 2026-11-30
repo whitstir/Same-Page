@@ -7,6 +7,7 @@ import { aiErrorMessage, AiCancelled, useAI, type CheckInAnalysis } from "@/lib/
 import type { Goal } from "@/lib/data";
 import { btn, ButtonLink, inputCls, Modal } from "@/components/ui";
 import { Icon } from "@/components/Icon";
+import { AiWait } from "@/components/AiWait";
 import { HowAnswersAreUsed } from "@/components/HowAnswersAreUsed";
 
 const otherTeamGoals: Goal[] = [{ id: "ls1", kind: "goal", title: "Hit the Feb 1 date", description: "", history: [] }];
@@ -104,14 +105,30 @@ export default function SurveyPage() {
     );
   }
 
-  const rated = Object.keys(survey.ratings).length;
+  // Progress counts the required parts only: the two written questions and every rating.
+  const ratingIds = [...activeGoals, ...otherTeamGoals].map((g) => g.id);
+  const required = 2 + ratingIds.length;
+  const answered =
+    (survey.wentWell.trim() ? 1 : 0) + (survey.couldBeBetter.trim() ? 1 : 0) + ratingIds.filter((id) => survey.ratings[id] != null).length;
 
   return (
+    <>
+    <div
+      role="progressbar"
+      aria-label="Survey progress"
+      aria-valuemin={0}
+      aria-valuemax={required}
+      aria-valuenow={answered}
+      aria-valuetext={`${answered} of ${required} answered`}
+      className="sticky top-16 z-20 h-1.5 bg-brand-soft"
+    >
+      <div className="h-full bg-accent transition-[width] duration-300" style={{ width: `${(answered / required) * 100}%` }} />
+    </div>
     <div className="mx-auto flex max-w-2xl flex-col gap-10 px-4 py-8">
       <div className="flex flex-col gap-1">
         <p className="text-base text-muted">Week of Nov 16 · closes {team.surveyCloses.replace(",", " at")}</p>
         <h1 className="text-[2rem] font-medium leading-tight tracking-tight">Weekly survey</h1>
-        <p className="text-base text-muted">About 3 minutes, all on one page.</p>
+        <p className="text-base text-muted">About 3 minutes.</p>
       </div>
 
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-brand-wash px-4 py-3 text-base text-brand-ink">
@@ -157,9 +174,6 @@ export default function SurveyPage() {
             {error} Your answers are still here.
           </p>
         )}
-        <p className="text-base text-muted" aria-live="polite">
-          {rated} of {activeGoals.length + otherTeamGoals.length} rated
-        </p>
         <div className="flex flex-col gap-3 sm:flex-row">
           <button type="button" className={`${btn.secondary} min-h-12 flex-1`} disabled={!!busy} onClick={review}>
             <Icon name="eye" size={20} />
@@ -169,6 +183,7 @@ export default function SurveyPage() {
             {busy === "submit" ? "Submitting…" : "Submit survey"}
           </button>
         </div>
+        {busy && <AiWait label="Summarizing your answers…" seconds={10} />}
       </div>
 
       <Modal open={explaining} onClose={() => setExplaining(false)} title={`How your answers reach ${manager}`} wide>
@@ -196,8 +211,10 @@ export default function SurveyPage() {
             {busy === "submit" ? "Submitting…" : "Submit survey"}
           </button>
         </div>
+        {busy && <AiWait label="Summarizing your answers…" seconds={10} />}
       </Modal>
     </div>
+    </>
   );
 }
 
@@ -248,7 +265,7 @@ function TeamRatings({
   onRate: (id: string, n: number) => void;
 }) {
   return (
-    <div role="group" aria-label={name}>
+    <div role="group" aria-label={name} className="rounded-2xl bg-canvas p-5 shadow-[0_1px_3px_rgba(60,64,67,0.25),0_1px_8px_rgba(60,64,67,0.12)]">
       <h3 className="pb-1 text-lg font-medium">{name}</h3>
       <ul className="flex flex-col">
         {goals.map((g) => (
@@ -257,7 +274,7 @@ function TeamRatings({
               <span className="block text-base font-medium" id={`r-${g.id}`}>
                 {g.title}
               </span>
-              <span className="block text-sm text-muted">{g.kind === "goal" ? "Goal" : "Value"}</span>
+              <span className={"block text-sm font-medium " + (g.kind === "goal" ? "text-brand" : "text-value")}>{g.kind === "goal" ? "Goal" : "Value"}</span>
             </span>
             <span role="group" aria-labelledby={`r-${g.id}`} className="flex gap-1.5">
               {[1, 2, 3, 4, 5].map((n) => {

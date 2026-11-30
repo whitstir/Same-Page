@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SamePage Slide Themes</title>
+<style>
+/* Six slide themes for review. Each theme is colors + fonts + shapes + a default
+   transition. Fonts are ones that ship with PowerPoint, so the .pptx looks the
+   same as this preview on a computer with Office installed. */
+*{box-sizing:border-box}
+body{margin:0;background:#f6f7f9;color:#1f1f1f;font-family:"Segoe UI",Roboto,Arial,sans-serif;font-size:15px;line-height:1.45}
+.page{max-width:1320px;margin:0 auto;padding:28px 20px 64px;display:flex;flex-direction:column;gap:40px}
+header h1{margin:0;font-size:26px;font-weight:600}
+header p{margin:6px 0 0;color:#555;max-width:75ch}
+section.theme{display:flex;flex-direction:column;gap:14px}
+.theme-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:10px}
+.theme-head h2{margin:0;font-size:22px;font-weight:600}
+.specs{display:flex;flex-wrap:wrap;gap:6px 18px;color:#555;font-size:13.5px}
+.specs b{color:#1f1f1f;font-weight:600}
+.swatch{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:3px;border:1px solid rgba(0,0,0,.15)}
+.play{font:inherit;font-size:14px;font-weight:600;border:0;border-radius:999px;padding:8px 16px;background:#d3e3fd;color:#062e6f;cursor:pointer}
+.play:hover{background:#c2d7f7}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+figure{margin:0;display:flex;flex-direction:column;gap:6px}
+figcaption{font-size:13px;color:#555}
+
+/* ---------- a slide (16:9, scales with its width) ---------- */
+.slide{position:relative;aspect-ratio:16/9;overflow:hidden;container-type:inline-size;box-shadow:0 1px 3px rgba(0,0,0,.18),0 2px 8px rgba(0,0,0,.08);border-radius:4px;
+  background:var(--bg);color:var(--ink);font-family:var(--body)}
+.slide .deco{position:absolute;inset:0;pointer-events:none}
+.slide .in{position:absolute;inset:0;padding:7cqw 7cqw 6cqw;display:flex;flex-direction:column;gap:3cqw}
+.slide h3{margin:0;font-family:var(--head);font-weight:var(--head-weight);font-size:5.4cqw;line-height:1.12;letter-spacing:var(--head-track);text-transform:var(--head-case);color:var(--title)}
+.slide ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:1.6cqw;font-size:2.9cqw}
+.slide li{display:flex;gap:1.6cqw;align-items:baseline}
+.slide li::before{content:"";flex:none;width:1.4cqw;height:1.4cqw;transform:translateY(-.2cqw);background:var(--accent);border-radius:var(--marker-radius)}
+.slide .discuss{margin-top:auto;padding:1.6cqw 2.2cqw;font-size:2.7cqw;background:var(--discuss-bg);color:var(--ink);border-left:.7cqw solid var(--accent);border-radius:var(--card-radius)}
+.slide .discuss b{color:var(--label)}
+.slide .kicker{font-size:2.2cqw;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--label)}
+/* title */
+.l-title .in{justify-content:center;padding-left:9cqw}
+.l-title h3{font-size:7.6cqw;max-width:62%}
+.t-bold .in{padding-right:22cqw}
+.t-bold.l-title .in{padding-right:40cqw}
+.l-title .sub{font-size:3cqw;color:var(--muted)}
+/* two columns */
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:3cqw;flex:1}
+.col{background:var(--card);border-radius:var(--card-radius);padding:2.4cqw;display:flex;flex-direction:column;gap:1.4cqw;box-shadow:var(--card-shadow)}
+.col h4{margin:0;font-family:var(--head);font-size:3cqw;color:var(--label)}
+.col ul{font-size:2.5cqw}
+/* statement */
+.l-statement .in{justify-content:center;align-items:center;text-align:center;padding-inline:12cqw}
+.l-statement h3{font-size:6.4cqw}
+.l-statement .rule{width:12cqw;height:.8cqw;background:var(--accent);border-radius:1cqw}
+/* question */
+.l-question .in{justify-content:center}
+.l-question .q{font-family:var(--head);font-size:5cqw;line-height:1.2;color:var(--title);max-width:80%}
+.l-question .mark{position:absolute;right:6cqw;bottom:-6cqw;font-family:var(--head);font-weight:700;font-size:40cqw;line-height:1;color:var(--accent);opacity:.16}
+/* video */
+.l-video .player{flex:1;border-radius:var(--card-radius);background:var(--player);display:flex;align-items:center;justify-content:center;position:relative}
+.l-video .player::after{content:"";border-style:solid;border-width:3.2cqw 0 3.2cqw 5.4cqw;border-color:transparent transparent transparent #fff;margin-left:1cqw}
+.l-video .player::before{content:"";position:absolute;width:11cqw;height:11cqw;border-radius:50%;background:var(--accent)}
+.l-video .cap{font-size:2.5cqw;color:var(--muted)}
+
+/* ---------- themes ---------- */
+.t-clean{--bg:#ffffff;--ink:#1f1f1f;--title:#0b2f6b;--muted:#5f6368;--accent:#0b57d0;--label:#0842a0;--card:#f0f4f9;--discuss-bg:#e8f0fe;--player:#1f2a44;
+  --head:"Calibri Light",Calibri,"Segoe UI",sans-serif;--body:Calibri,"Segoe UI",sans-serif;--head-weight:400;--head-track:-.01em;--head-case:none;--marker-radius:1px;--card-radius:.8cqw;--card-shadow:none}
+.t-warm{--bg:#fbf6ee;--ink:#3b2a20;--title:#3b2a20;--muted:#7a6352;--accent:#c0582f;--label:#9a3f1c;--card:#ffffff;--discuss-bg:#f6e6d6;--player:#5b3a2a;
+  --head:Georgia,"Times New Roman",serif;--body:Calibri,"Segoe UI",sans-serif;--head-weight:700;--head-track:0;--head-case:none;--marker-radius:50%;--card-radius:2cqw;--card-shadow:0 .3cqw 1.2cqw rgba(91,58,42,.12)}
+.t-bold{--bg:#0f1b3d;--ink:#ffffff;--title:#ffffff;--muted:#c4cbe0;--accent:#ffc629;--label:#ffc629;--card:#1b2a57;--discuss-bg:#1b2a57;--player:#000000;
+  --head:"Arial Black","Arial Bold",Arial,sans-serif;--body:Arial,sans-serif;--head-weight:900;--head-track:-.01em;--head-case:uppercase;--marker-radius:0;--card-radius:0;--card-shadow:none}
+.t-fresh{--bg:#ffffff;--ink:#10302e;--title:#0b4f48;--muted:#4c6b68;--accent:#0f8b7e;--label:#0b6b61;--card:#e7f6f1;--discuss-bg:#e7f6f1;--player:#0b4f48;
+  --head:"Century Gothic","Avenir Next",Futura,sans-serif;--body:Calibri,"Segoe UI",sans-serif;--head-weight:700;--head-track:0;--head-case:none;--marker-radius:50%;--card-radius:3cqw;--card-shadow:none}
+.t-calm{--bg:#f3f2f7;--ink:#2e2a3b;--title:#2e2a3b;--muted:#625b75;--accent:#6b4fa0;--label:#553c86;--card:#ffffff;--discuss-bg:#e7e1f3;--player:#3b2f57;
+  --head:Garamond,"EB Garamond",Georgia,serif;--body:"Gill Sans MT","Gill Sans",Calibri,sans-serif;--head-weight:400;--head-track:0;--head-case:none;--marker-radius:50%;--card-radius:.6cqw;--card-shadow:0 0 0 .15cqw #d9d2ea}
+.t-playful{--bg:#fff8f3;--ink:#33211c;--title:#33211c;--muted:#6e5149;--accent:#f2665a;--label:#c23b30;--card:#ffffff;--discuss-bg:#fff0c9;--player:#4fb3bf;
+  --head:"Trebuchet MS","Segoe UI",sans-serif;--body:"Trebuchet MS","Segoe UI",sans-serif;--head-weight:700;--head-track:0;--head-case:none;--marker-radius:30%;--card-radius:2.4cqw;--card-shadow:.8cqw .8cqw 0 #ffc857}
+
+/* ---------- transition player ---------- */
+dialog{border:0;border-radius:16px;padding:20px;width:min(960px,94vw);box-shadow:0 10px 40px rgba(0,0,0,.3)}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+.stage{position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:4px;background:#000}
+.stage .slide{position:absolute;inset:0;border-radius:0;box-shadow:none}
+.dlg-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px}
+.dlg-bar select,.dlg-bar button{font:inherit;font-size:14px;padding:8px 12px;border-radius:8px;border:1px solid #bbb;background:#fff}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes wipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes pushIn{from{transform:translateX(100%)}to{transform:translateX(0)}}
+@keyframes pushOut{from{transform:translateX(0)}to{transform:translateX(-100%)}}
+@keyframes cover{from{transform:translateY(100%)}to{transform:translateY(0)}}
+@keyframes split{from{clip-path:inset(0 50% 0 50%)}to{clip-path:inset(0 0 0 0)}}
+@keyframes zoom{from{transform:scale(.3);opacity:0}to{transform:scale(1);opacity:1}}
+@media (prefers-reduced-motion:reduce){.stage .slide{animation:none!important}}
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>Slide themes for review</h1>
+    <p>Six themes, each shown on the six slide layouts the AI picks from. Every theme sets colors, fonts, shapes and a default transition. The transition isn't tied to the theme: a manager can change it per deck. Fonts all ship with PowerPoint, so the downloaded .pptx matches this page on a computer with Office. Use <b>Play with transitions</b> to see each theme's default transition.</p>
+  </header>
+  <div id="themes"></div>
+</div>
+
+<dialog id="player" aria-label="Transition preview">
+  <div class="stage" id="stage"></div>
+  <div class="dlg-bar">
+    <label>Transition
+      <select id="tr"></select>
+    </label>
+    <span id="count"></span>
+    <span>
+      <button type="button" id="next">Next slide</button>
+      <button type="button" id="close">Close</button>
+    </span>
+  </div>
+</dialog>
+
+<script>
+const themes = [
+  { id: "clean", name: "Clean", fonts: "Calibri Light / Calibri", colors: ["#ffffff", "#0b57d0", "#e8f0fe", "#1f1f1f"], shapes: "Blue top bar, square markers, blue panel on the title slide", transition: "Fade" },
+  { id: "warm", name: "Warm", fonts: "Georgia / Calibri", colors: ["#fbf6ee", "#c0582f", "#f6e6d6", "#3b2a20"], shapes: "Soft circles in the corner, rounded white cards, thin rule under titles", transition: "Wipe" },
+  { id: "bold", name: "Bold", fonts: "Arial Black / Arial", colors: ["#0f1b3d", "#ffc629", "#1b2a57", "#ffffff"], shapes: "Yellow diagonal slash, uppercase titles, sharp corners", transition: "Push" },
+  { id: "fresh", name: "Fresh", fonts: "Century Gothic / Calibri", colors: ["#ffffff", "#0f8b7e", "#7bd389", "#10302e"], shapes: "Overlapping circles in the corner, pill-shaped cards", transition: "Cover" },
+  { id: "calm", name: "Calm", fonts: "Garamond / Gill Sans MT", colors: ["#f3f2f7", "#6b4fa0", "#d9d2ea", "#2e2a3b"], shapes: "Thin inset frame, large faint ring, lots of space", transition: "Split" },
+  { id: "playful", name: "Playful", fonts: "Trebuchet MS", colors: ["#fff8f3", "#f2665a", "#ffc857", "#4fb3bf"], shapes: "Dot pattern, blob shapes, cards with offset yellow shadow", transition: "Zoom" },
+];
+const transitions = ["Fade", "Wipe", "Push", "Cover", "Split", "Zoom", "None"];
+
+// Decorative shapes per theme, drawn behind the content (viewBox is the slide at 160x90).
+const deco = {
+  clean: (l) => l === "title"
+    ? `<rect x="0" y="0" width="6" height="90" fill="#0b57d0"/><rect x="118" y="58" width="42" height="32" fill="#e8f0fe"/><rect x="130" y="66" width="30" height="24" fill="#d3e3fd"/>`
+    : `<rect x="0" y="0" width="160" height="2.2" fill="#0b57d0"/><rect x="148" y="84" width="6" height="2" fill="#0b57d0"/>`,
+  warm: (l) => `<circle cx="160" cy="92" r="${l === "title" ? 46 : 22}" fill="#e9c9a8" opacity=".55"/><circle cx="${l === "title" ? 128 : 146}" cy="${l === "title" ? 86 : 90}" r="${l === "title" ? 22 : 10}" fill="#c0582f" opacity=".25"/>`
+    + (l === "title" ? `<rect x="14" y="62" width="22" height="1" fill="#c0582f"/>` : `<rect x="11" y="19.5" width="16" height=".7" fill="#c0582f"/>`),
+  bold: (l) => l === "title"
+    ? `<polygon points="112,0 160,0 160,90 84,90" fill="#ffc629"/><polygon points="104,0 110,0 82,90 76,90" fill="#ffc629" opacity=".5"/>`
+    : `<polygon points="146,0 160,0 160,90 132,90" fill="#ffc629"/><rect x="11" y="20" width="14" height="1.6" fill="#ffc629"/>`,
+  fresh: (l) => `<circle cx="${l === "title" ? 150 : 156}" cy="${l === "title" ? 12 : 4}" r="${l === "title" ? 24 : 12}" fill="#7bd389" opacity=".55"/><circle cx="${l === "title" ? 134 : 146}" cy="${l === "title" ? 30 : 12}" r="${l === "title" ? 14 : 8}" fill="#0f8b7e" opacity=".55"/>`
+    + (l === "title" ? `<circle cx="22" cy="80" r="6" fill="#0f8b7e" opacity=".2"/>` : ""),
+  calm: (l) => `<rect x="4" y="4" width="152" height="82" fill="none" stroke="#6b4fa0" stroke-width=".4" opacity=".6"/>`
+    + `<circle cx="${l === "title" ? 128 : 150}" cy="${l === "title" ? 45 : 80}" r="${l === "title" ? 34 : 18}" fill="none" stroke="#6b4fa0" stroke-width=".5" opacity=".35"/>`,
+  playful: (l) => {
+    let dots = "";
+    for (let x = 0; x < 5; x++) for (let y = 0; y < 4; y++) dots += `<circle cx="${136 + x * 4.5}" cy="${6 + y * 4.5}" r=".9" fill="#4fb3bf"/>`;
+    return dots + `<path d="M-6 ${l === "title" ? 70 : 82} q 18 -14 34 2 t 30 12 v 20 h -64 z" fill="#ffc857" opacity=".8"/>`
+      + (l === "title" ? `<circle cx="132" cy="68" r="14" fill="#f2665a" opacity=".85"/>` : "");
+  },
+};
+
+const layouts = [
+  { id: "title", name: "Title", html: () => `<span class="kicker">Team discussion · 10 min</span><h3>Giving feedback that lands</h3><span class="sub">Product Design · Thu, Dec 3</span>` },
+  { id: "bullets", name: "Title + bullets", html: () => `<h3>What good feedback sounds like</h3><ul><li>Talk about the work, not the person</li><li>Name one specific thing you saw</li><li>Say why it matters for the user</li></ul><div class="discuss"><b>Discuss:</b> What's the best feedback you've gotten here?</div>` },
+  { id: "cols", name: "Two columns", html: () => `<h3>Two ways to say it</h3><div class="cols"><div class="col"><h4>Instead of</h4><ul><li>“This doesn't work.”</li><li>“Make it pop.”</li></ul></div><div class="col"><h4>Try</h4><ul><li>“The button gets lost here.”</li><li>“Can the main action stand out more?”</li></ul></div></div>` },
+  { id: "statement", name: "Big statement", html: () => `<span class="rule"></span><h3>Feedback is about the work, never the person.</h3>` },
+  { id: "question", name: "Question focus", html: () => `<span class="kicker">Talk it over</span><div class="q">When did feedback feel personal, and what would have helped?</div><span class="mark">?</span>` },
+  { id: "video", name: "Video", html: () => `<h3>Watch: Radical candor in 6 minutes</h3><div class="player"></div><span class="cap">YouTube · opens in a new tab</span>` },
+];
+
+const slideHtml = (t, l) =>
+  `<div class="slide t-${t.id} l-${l.id}"><svg class="deco" viewBox="0 0 160 90" preserveAspectRatio="none" aria-hidden="true">${deco[t.id](l.id)}</svg><div class="in">${l.html()}</div></div>`;
+
+document.getElementById("themes").innerHTML = themes.map((t) => `
+  <section class="theme" aria-labelledby="h-${t.id}">
+    <div class="theme-head">
+      <h2 id="h-${t.id}">${t.name}</h2>
+      <button type="button" class="play" data-theme="${t.id}">Play with transitions</button>
+    </div>
+    <div class="specs">
+      <span><b>Fonts</b> ${t.fonts}</span>
+      <span><b>Colors</b> ${t.colors.map((c) => `<span class="swatch" style="background:${c}" title="${c}"></span>`).join("")}</span>
+      <span><b>Shapes</b> ${t.shapes}</span>
+      <span><b>Default transition</b> ${t.transition}</span>
+    </div>
+    <div class="grid">${layouts.map((l) => `<figure>${slideHtml(t, l)}<figcaption>${l.name}</figcaption></figure>`).join("")}</div>
+  </section>`).join("");
+
+// ---------- transition player ----------
+const dlg = document.getElementById("player");
+const stage = document.getElementById("stage");
+const sel = document.getElementById("tr");
+sel.innerHTML = transitions.map((x) => `<option>${x}</option>`).join("");
+let theme = themes[0];
+let i = 0;
+const anim = { Fade: "fade .7s ease", Wipe: "wipe .7s ease", Push: "pushIn .6s ease", Cover: "cover .6s ease", Split: "split .7s ease", Zoom: "zoom .6s ease", None: "none" };
+function show(first) {
+  const old = stage.firstElementChild;
+  stage.insertAdjacentHTML("beforeend", slideHtml(theme, layouts[i]));
+  const s = stage.lastElementChild;
+  if (!first) s.style.animation = anim[sel.value];
+  if (old && !first && sel.value === "Push") old.style.animation = "pushOut .6s ease forwards";
+  setTimeout(() => { if (old) old.remove(); }, first ? 0 : 750);
+  document.getElementById("count").textContent = `${i + 1} of ${layouts.length}`;
+}
+document.querySelectorAll(".play").forEach((b) => b.addEventListener("click", () => {
+  theme = themes.find((t) => t.id === b.dataset.theme);
+  sel.value = theme.transition;
+  i = 0;
+  stage.innerHTML = "";
+  show(true);
+  dlg.showModal();
+}));
+document.getElementById("next").addEventListener("click", () => { i = (i + 1) % layouts.length; show(false); });
+document.getElementById("close").addEventListener("click", () => dlg.close());
+</script>
+</body>
+</html>

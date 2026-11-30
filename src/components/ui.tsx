@@ -17,6 +17,13 @@ export const btn = {
   icon: `inline-flex h-11 w-11 flex-none items-center justify-center rounded-full text-muted hover:bg-subtle hover:text-ink disabled:opacity-40 disabled:hover:bg-transparent`,
 };
 
+// Compact buttons for tight spaces (the AI side panel).
+const smallBase = base.replace("min-h-11", "min-h-8").replace("gap-2", "gap-1.5").replace("px-5", "px-3").replace("text-base", "text-sm");
+export const btnSm = {
+  primary: btn.primary.replace(base, smallBase),
+  secondary: btn.secondary.replace(base, smallBase),
+};
+
 export const inputCls =
   "min-h-11 w-full rounded-lg border border-line-strong bg-field px-3.5 text-base text-ink placeholder:text-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand";
 
@@ -41,12 +48,14 @@ export function ButtonLink({
 // Page title and its main actions, on the white canvas.
 export function PageHeader({
   title,
+  titleAside,
   meta,
   back,
   actions,
   narrow,
 }: {
   title: string;
+  titleAside?: React.ReactNode; // shown on the same line as the title, in its own font
   meta?: React.ReactNode;
   back?: { href: string; label: string };
   actions?: React.ReactNode;
@@ -61,7 +70,14 @@ export function PageHeader({
             {back.label}
           </Link>
         )}
-        <h1 className="text-[2rem] font-medium leading-tight tracking-tight">{title}</h1>
+        {titleAside ? (
+          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <h1 className="text-[2rem] font-medium leading-tight tracking-tight">{title}</h1>
+            <span className="text-base text-muted">{titleAside}</span>
+          </div>
+        ) : (
+          <h1 className="text-[2rem] font-medium leading-tight tracking-tight">{title}</h1>
+        )}
         {meta && <div className="text-base text-muted">{meta}</div>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

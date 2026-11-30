@@ -3,13 +3,13 @@
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { formatDate, type Training } from "@/lib/data";
-import { downloadPptx } from "@/lib/pptx";
+import { downloadTraining, useDeck } from "@/lib/deckStore";
 import { btn, Modal, PageBody, PageHeader, Panel } from "@/components/ui";
 import { Icon } from "@/components/Icon";
-import { SlideView } from "@/components/SlideView";
+import { SlideRender } from "@/components/SlideRender";
 
 export default function TrainingsPage() {
-  const { trainings } = useStore();
+  const { trainings, team } = useStore();
   // Members only see a training after the discussion happened and the manager
   // approved sharing the slides.
   const past = trainings
@@ -17,6 +17,7 @@ export default function TrainingsPage() {
     .sort((a, b) => (b.discussionDate ?? "").localeCompare(a.discussionDate ?? ""));
   const [open, setOpen] = useState<Training | null>(null);
   const [i, setI] = useState(0);
+  const [showNotes, setShowNotes] = useState(false); // stays on between slides and trainings
 
   return (
     <>
@@ -47,7 +48,7 @@ export default function TrainingsPage() {
                       className={btn.icon}
                       aria-label={`Download ${t.topic} as .pptx`}
                       title="Download .pptx"
-                      onClick={() => downloadPptx(t)}
+                      onClick={() => downloadTraining(t, team.theme)}
                     >
                       <Icon name="download" />
                     </button>
@@ -60,25 +61,62 @@ export default function TrainingsPage() {
       </PageBody>
 
       <Modal open={!!open} onClose={() => setOpen(null)} title={open?.topic ?? ""} wide>
-        {open && (
-          <>
-            <SlideView slide={open.slides[i]} />
-            <div className="flex items-center justify-between gap-2">
-              <button type="button" className={btn.secondary} disabled={i === 0} onClick={() => setI(i - 1)}>
-                <Icon name="chevronLeft" size={16} />
-                Previous
-              </button>
-              <span className="text-sm text-muted">
-                {i + 1} / {open.slides.length}
-              </span>
-              <button type="button" className={btn.secondary} disabled={i === open.slides.length - 1} onClick={() => setI(i + 1)}>
-                Next
-                <Icon name="chevronRight" size={16} />
-              </button>
-            </div>
-          </>
-        )}
+        {open && <Viewer t={open} i={i} setI={setI} showNotes={showNotes} setShowNotes={setShowNotes} />}
       </Modal>
+    </>
+  );
+}
+
+function Viewer({
+  t,
+  i,
+  setI,
+  showNotes,
+  setShowNotes,
+}: {
+  t: Training;
+  i: number;
+  setI: (n: number) => void;
+  showNotes: boolean;
+  setShowNotes: (v: boolean) => void;
+}) {
+  const { team } = useStore();
+  const deck = useDeck(t, team.theme);
+  const count = deck.doc?.count ?? t.slides.length;
+  const notes = deck.doc ? deck.doc.notes(i) : t.slides[i]?.notes ?? "";
+  return (
+    <>
+      <SlideRender bytes={deck.bytes} index={i} video={deck.doc?.video(i)} label={deck.doc?.title(i)} />
+      {deck.error && <p role="alert" className="text-sm text-danger">{deck.error}</p>}
+      <label className="flex min-h-11 cursor-pointer items-center gap-2 self-start text-base">
+        <input type="checkbox" className="h-5 w-5 accent-[#0842a0]" checked={showNotes} onChange={(e) => setShowNotes(e.target.checked)} />
+        Show notes
+      </label>
+      {showNotes && (
+        <div className="rounded-xl bg-surface p-4">
+          <h3 className="mb-1 text-base font-medium">Speaker notes</h3>
+          <p className="whitespace-pre-line text-base text-muted">{notes || "No notes for this slide."}</p>
+        </div>
+      )}
+      <div className="flex items-center justify-between gap-2">
+        {/* Hidden, not removed, on the first and last slide so the counter stays centered. */}
+        <button type="button" className={btn.secondary + (i === 0 ? " invisible" : "")} disabled={i === 0} onClick={() => setI(i - 1)}>
+          <Icon name="chevronLeft" size={16} />
+          Previous
+        </button>
+        <span className="text-sm text-muted">
+          {i + 1} / {count}
+        </span>
+        <button
+          type="button"
+          className={btn.secondary + (i === count - 1 ? " invisible" : "")}
+          disabled={i === count - 1}
+          onClick={() => setI(i + 1)}
+        >
+          Next
+          <Icon name="chevronRight" size={16} />
+        </button>
+      </div>
     </>
   );
 }

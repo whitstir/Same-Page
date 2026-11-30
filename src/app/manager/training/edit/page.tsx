@@ -1,16 +1,72 @@
 "use client";
 
+// The slide editor. Every training is a real .pptx (see src/lib/deckStore.ts):
+// text edits, reordering, transitions, themes and AI redesigns change that
+// file in place, so nothing PowerPoint-specific (animations, transitions,
+// pictures, fonts) is lost, including in decks the manager uploads.
+
 import Link from "next/link";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useStore } from "@/lib/store";
 import type { Slide } from "@/lib/data";
-import { downloadPptx } from "@/lib/pptx";
-import { aiErrorMessage, toSlide, useAI } from "@/lib/ai";
-import { btn, inputCls, MinutesInput, PageHeader, Tag } from "@/components/ui";
+import { activeRules, aiErrorMessage, useAI } from "@/lib/ai";
+import { downloadBytes, summarize, useDeck } from "@/lib/deckStore";
+import { PptxDoc, type SlideOp } from "@/lib/pptxDoc";
+import { buildDeck } from "@/lib/deck";
+import { themeList, themes, transitionList, type ThemeId, type TransitionId } from "@/lib/themes";
+import { btn, btnSm, inputCls, MinutesInput, Modal, PageHeader } from "@/components/ui";
 import { Icon } from "@/components/Icon";
-import { SlideView } from "@/components/SlideView";
-import { useFlip } from "@/lib/useFlip";
+import { SlideRender } from "@/components/SlideRender";
+import { DragHandle, moved, SortableAnnouncer, useSortable } from "@/components/Sortable";
+import { TrainingSteps } from "@/components/TrainingSteps";
+import { Tour, type TourStop } from "@/components/Tour";
+import { AiWait, Spinner } from "@/components/AiWait";
+
+const TOUR_SEEN = "samepage-editor-tour-seen";
+const BANNER_HIDDEN = "samepage-editor-tour-banner-hidden";
+const tourStops: TourStop[] = [
+  { target: "slides", text: "Here's your whole deck. Want the scenario before the main idea? Just drag it by the little dots on the left." },
+  { target: "revise", text: "Ask for whatever you'd like changed, for example ‘use simpler words.’ Keep or toss any edit the AI makes." },
+  {
+    target: "regenerate",
+    text: "If a slide just isn't working, hit Regenerate this slide and the AI will write it again from scratch. Don't worry, you'll review it before anything changes.",
+  },
+  { target: "edit", text: "Prefer to just fix it yourself? That's totally fine; Edit slide text has every field." },
+  { target: "upload", text: "Already have slides? Upload your own .pptx files and we'll keep everything in them, transitions and all." },
+  { target: "schedule", text: "Once you're happy, hit Schedule discussion to pick a date, or leave it unscheduled for now." },
+];
+
+// Friendly names for the text boxes of generated slides.
+const boxLabels: Record<string, string> = {
+  title: "Title",
+  kicker: "Small label",
+  subtitle: "Subtitle",
+  bullets: "Bullet points, one per line",
+  prompt: "Discussion prompt",
+  lh: "Left column heading",
+  lb: "Left column points",
+  rh: "Right column heading",
+  rb: "Right column points",
+  videocap: "Video caption",
+};
+
+// How long the AI usually takes per batch of 3 slides: wording-only edits are
+// quicker than design changes.
+const estimate = (slides: number, wording = false) => Math.ceil(slides / 3) * (wording ? 6 : 12);
+
+// A suggested change: design changes (ops) or new words for some text boxes.
+type Change = { kind: "design"; ops: SlideOp[] } | { kind: "words"; boxes: { id: string; text: string }[]; notes: string | null };
+type Proposal = { path: string; index: number; base: string; change: Change; summary: string; preview: Uint8Array | null };
+type ChatItem = {
+  from: "you" | "ai";
+  text: string;
+  proposal?: Proposal;
+  resolved?: "accepted" | "rejected";
+  pending?: boolean;
+  error?: boolean;
+};
+type AiBusy = null | "one" | "all" | "chat";
 
 export default function EditorPage() {
   return (
@@ -20,37 +76,87 @@ export default function EditorPage() {
   );
 }
 
-type Proposal = { slide: number; before: Slide; after: Slide; summary: string };
-type ChatItem = {
-  from: "you" | "ai";
-  text: string;
-  proposal?: Proposal;
-  resolved?: "accepted" | "rejected";
-  pending?: boolean;
-  error?: boolean;
-};
-
-// Stable ids for slides so reordering animates; kept outside the deck data.
-const slideIds = new WeakMap<Slide, string>();
-let slideSeq = 0;
-const idOf = (s: Slide) => {
-  let v = slideIds.get(s);
-  if (!v) slideIds.set(s, (v = `sl${++slideSeq}`));
-  return v;
-};
-
 function Editor() {
   const id = useSearchParams().get("id");
   const router = useRouter();
-  const { trainings, updateTraining, updateSlide } = useStore();
+  const { trainings, updateTraining, team } = useStore();
   const t = trainings.find((x) => x.id === id);
+  const deck = useDeck(t, team.theme);
+  const doc = deck.doc;
+  const ai = useAI();
+  const rules = activeRules(team.rules);
+
   const [sel, setSel] = useState(0);
   const [chat, setChat] = useState<ChatItem[]>([]);
   const [msg, setMsg] = useState("");
-  const [thinking, setThinking] = useState(false);
-  const ai = useAI();
-  const slides = t?.slides ?? [];
-  const register = useFlip(slides.map(idOf));
+  const [scope, setScope] = useState<"slide" | "all">("slide");
+  const [aiBusy, setAiBusy] = useState<AiBusy>(null);
+  const thinking = aiBusy !== null;
+  const [editOpen, setEditOpen] = useState(false); // stays as set while switching slides
+  const [touring, setTouring] = useState(false);
+  const [bannerHidden, setBannerHidden] = useState(false);
+  const [busy, setBusy] = useState(""); // theme rebuild / upload in progress
+  const [upload, setUpload] = useState<File | null>(null);
+  const [themeAsk, setThemeAsk] = useState<{ theme: ThemeId; slides: number[] } | null>(null);
+  const [scheduling, setScheduling] = useState(false);
+  const [picker, setPicker] = useState<null | "theme" | "transition">(null);
+  const [problem, setProblem] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
+  const chatBox = useRef<HTMLDivElement>(null);
+
+  // The tour starts by itself the first time a manager opens the editor.
+  useEffect(() => {
+    if (!localStorage.getItem(TOUR_SEEN)) setTouring(true);
+    setBannerHidden(!!localStorage.getItem(BANNER_HIDDEN));
+  }, []);
+  const endTour = () => {
+    localStorage.setItem(TOUR_SEEN, "1");
+    setTouring(false);
+  };
+
+  // Keep the newest request at the top of the chat; older ones are a scroll up.
+  useEffect(() => {
+    const box = chatBox.current;
+    const mine = box?.querySelectorAll<HTMLElement>("[data-from=you]");
+    const last = mine?.[mine.length - 1];
+    if (box && last) box.scrollTop = last.offsetTop - box.offsetTop - 8;
+  }, [chat.length]);
+
+  // Save the file (and redraw the slide) shortly after edits stop.
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const commitRef = useRef(deck.commit);
+  commitRef.current = deck.commit;
+  const flush = async () => {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = null;
+    await commitRef.current();
+  };
+  const scheduleSave = () => {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(flush, 500);
+  };
+  useEffect(() => () => {
+    if (saveTimer.current) {
+      clearTimeout(saveTimer.current);
+      commitRef.current();
+    }
+  }, []);
+
+  // Change the file, then refresh the slide summaries the rest of the app shows.
+  const apply = (mutate: (d: PptxDoc) => void, meta?: (m: Slide[]) => Slide[], now = false) => {
+    if (!doc || !t) return;
+    mutate(doc);
+    updateTraining(t.id, (x) => ({ ...x, slides: summarize(doc, meta ? meta(x.slides) : x.slides) }));
+    if (now) flush();
+    else scheduleSave();
+  };
+
+  const count = doc?.count ?? t?.slides.length ?? 0;
+  const paths = doc ? doc.slidePaths() : [];
+  const sortable = useSortable(count, (from, to) => {
+    apply((d) => d.move(from, to), (m) => moved(m, from, to), true);
+    setSel((cur) => (cur === from ? to : from < cur && cur <= to ? cur - 1 : to <= cur && cur < from ? cur + 1 : cur));
+  });
 
   if (!t) {
     return (
@@ -61,342 +167,951 @@ function Editor() {
     );
   }
 
-  const i = Math.min(sel, t.slides.length - 1);
-  const slide = t.slides[i];
+  const i = Math.max(0, Math.min(sel, count - 1));
   const total = t.slides.reduce((a, s) => a + s.minutes, 0);
-  const setSlides = (next: Slide[]) => updateTraining(t.id, (x) => ({ ...x, slides: next }));
-  const moveSlide = (dir: -1 | 1) => {
-    const n = [...t.slides];
-    [n[i + dir], n[i]] = [n[i], n[i + dir]];
-    setSlides(n);
-    setSel(i + dir);
+  const uploaded = t.source === "uploaded";
+  const themeId: ThemeId = t.theme ?? team.theme;
+  const transition = doc ? doc.transition() : "none";
+  const themeInfo = uploaded
+    ? null
+    : (() => {
+        const th = themes[themeId];
+        return { name: th.name, headFont: th.headFont, bodyFont: th.bodyFont, colors: { background: th.bg, text: th.ink, title: th.title, accent: th.accent, label: th.label, card: th.card } };
+      })();
+
+  // ---------- AI ----------
+
+  const applyChange = (d: PptxDoc, index: number, c: Change) => {
+    if (c.kind === "design") d.applyOps(index, c.ops);
+    else {
+      for (const b of c.boxes) d.setText(index, b.id, b.text);
+      if (c.notes !== null) d.setNotes(index, c.notes);
+    }
   };
 
-  // Ask the AI to change the selected slide. The result is a proposal the
-  // manager applies or dismisses, like a tracked change.
-  const ask = async (request: string, shown: string) => {
-    if (!slide || thinking) return;
-    const index = i;
-    const before = slide;
-    setThinking(true);
-    setChat((c) => [...c, { from: "you", text: shown }, { from: "ai", text: `Working on slide ${index + 1}…`, pending: true }]);
-    let reply: ChatItem;
-    try {
-      const out = await ai.run("revise", {
-        topic: t.topic,
-        outline: t.slides.map((s) => s.title),
-        index,
-        slide: before,
-        request,
-      });
-      const after = toSlide(out.slide);
-      const summary = out.summary.replace(/\.$/, "");
-      reply = { from: "ai", text: summary, proposal: { slide: index, before, after, summary } };
-    } catch (e) {
-      reply = { from: "ai", text: aiErrorMessage(e), error: true };
-    }
-    setChat((c) => [...c.slice(0, -1), reply]);
-    setThinking(false);
+  const previewWith = async (index: number, c: Change) => {
+    if (!deck.bytes) return null;
+    const copy = await PptxDoc.load(deck.bytes);
+    applyChange(copy, index, c);
+    return copy.save();
   };
+
+  const runSlide = async (index: number, request: string, wording: boolean): Promise<ChatItem> => {
+    if (!doc) throw new Error("The slides are still loading.");
+    const path = doc.slidePaths()[index];
+    const base = doc.slideXml(index);
+    const common = { topic: t.topic, outline: Array.from({ length: doc.count }, (_, k) => doc.title(k)), index, request, rules };
+    let change: Change;
+    let summary: string;
+    if (wording) {
+      const boxes = doc.textBoxes(index).map((b) => ({ id: b.id, label: boxLabels[b.name.slice(3).split("@")[0]] ?? b.name, text: b.text }));
+      const out = await ai.run("words", { ...common, boxes, notes: doc.notes(index) });
+      change = { kind: "words", boxes: out.boxes.filter((b) => boxes.some((x) => x.id === b.id)), notes: out.notes };
+      summary = out.summary;
+    } else {
+      const out = await ai.run("slide", { ...common, ...doc.describe(index), theme: themeInfo });
+      change = { kind: "design", ops: out.ops };
+      summary = out.summary;
+    }
+    const preview = await previewWith(index, change);
+    summary = summary.replace(/\.$/, "");
+    return { from: "ai", text: summary, proposal: { path, index, base, change, summary, preview } };
+  };
+
+  const ask = async (request: string, shown: string, which: "slide" | "all", kind: AiBusy) => {
+    if (!doc || thinking) return;
+    setAiBusy(kind);
+    await flush();
+    const targets = which === "all" ? Array.from({ length: doc.count }, (_, k) => k) : [i];
+    setChat((c) => [
+      ...c,
+      { from: "you", text: which === "all" ? `All slides: ${shown}` : shown },
+      { from: "ai", text: which === "all" ? `Working on all ${targets.length} slides…` : `Working on slide ${i + 1}…`, pending: true },
+    ]);
+    // Typed requests get a quick check first, so "hi" or "name my dog" don't
+    // wait for a slide edit, and wording-only requests take the fast path.
+    // Regenerate is always wording. If the check fails, treat it as design.
+    let wording = kind !== "chat";
+    if (kind === "chat") {
+      const verdict = await ai
+        .run("check", { topic: t.topic, request })
+        .catch(() => ({ related: true, wordingOnly: false }));
+      wording = verdict.wordingOnly;
+      if (!verdict.related) {
+        setChat((c) => [...c.filter((x) => !x.pending), { from: "ai", text: "Please input an instruction related to the slides." }]);
+        setAiBusy(null);
+        return;
+      }
+    }
+    const replies: ChatItem[] = [];
+    // A few slides at a time so a long deck doesn't hit the AI all at once.
+    for (let k = 0; k < targets.length; k += 3) {
+      const batch = await Promise.all(
+        targets.slice(k, k + 3).map((n) =>
+          runSlide(n, request, wording).catch((e) => ({ from: "ai" as const, text: `Slide ${n + 1}: ${aiErrorMessage(e)}`, error: true })),
+        ),
+      );
+      replies.push(...batch);
+    }
+    setChat((c) => [...c.filter((x) => !x.pending), ...replies]);
+    setAiBusy(null);
+  };
+
+  const regenerate = "Rewrite this slide from scratch with fresh wording and a different angle. Keep its purpose and timing, and keep it fitting the deck's design.";
+
   const send = () => {
     const text = msg.trim();
     if (!text) return;
     setMsg("");
-    ask(text, text);
+    ask(text, text, scope, "chat");
   };
+
+  // A suggestion can be applied while its slide hasn't changed since it was made.
+  const isOutdated = (p: Proposal) => {
+    if (!doc) return true;
+    const at = doc.slidePaths().indexOf(p.path);
+    return at < 0 || doc.slideXml(at) !== p.base;
+  };
+
   const resolve = (k: number, accept: boolean) => {
     const item = chat[k];
-    if (accept && item.proposal) updateSlide(t.id, item.proposal.slide, item.proposal.after);
-    setChat(chat.map((c, j) => (j === k ? { ...c, resolved: accept ? "accepted" : "rejected" } : c)));
+    if (accept && item.proposal && doc) {
+      const p = item.proposal;
+      if (isOutdated(p)) return;
+      const at = doc.slidePaths().indexOf(p.path);
+      try {
+        apply((d) => applyChange(d, at, p.change), (m) => m.map((s, n) => (n === at && p.change.kind === "design" ? { ...s, custom: true } : s)), true);
+      } catch (e) {
+        setProblem(aiErrorMessage(e));
+        return;
+      }
+    }
+    setChat((cs) => cs.map((c, j) => (j === k ? { ...c, resolved: accept ? "accepted" : "rejected" } : c)));
   };
 
+  const applyAll = () => {
+    chat.forEach((c, k) => {
+      if (c.proposal && !c.resolved && !isOutdated(c.proposal)) resolve(k, true);
+    });
+  };
+
+  // ---------- deck settings ----------
+
+  const pickTheme = (next: ThemeId) => {
+    if (!doc || next === themeId) return;
+    // Warn only when AI-redesigned slides would lose their design.
+    const replaced = t.slides.map((s, k) => (s.custom && doc.plan(k, s.minutes, s.kind) ? k + 1 : 0)).filter(Boolean);
+    if (replaced.length) setThemeAsk({ theme: next, slides: replaced });
+    else changeTheme(next);
+  };
+
+  const changeTheme = async (next: ThemeId) => {
+    if (!doc || uploaded) return;
+    setThemeAsk(null);
+    setBusy("Changing the theme…");
+    try {
+      await flush();
+      const rebuilt: number[] = [];
+      for (let k = 0; k < doc.count; k++) {
+        const plan = doc.plan(k, t.slides[k]?.minutes ?? 2, t.slides[k]?.kind ?? "idea");
+        if (!plan) continue; // slides without their named text boxes keep their own design
+        const one = await PptxDoc.load(await buildDeck([plan], next, "none", t.topic));
+        await doc.graft(k, one);
+        rebuilt.push(k);
+      }
+      await deck.commit();
+      updateTraining(t.id, (x) => ({
+        ...x,
+        theme: next,
+        slides: summarize(doc, x.slides.map((s, k) => (rebuilt.includes(k) ? { ...s, custom: false } : s))),
+      }));
+    } catch (e) {
+      setProblem(aiErrorMessage(e));
+    }
+    setBusy("");
+  };
+
+  const changeTransition = (next: TransitionId) => {
+    apply((d) => d.setTransition(next), undefined, true);
+    updateTraining(t.id, (x) => ({ ...x, transition: next }));
+  };
+
+  const doUpload = async () => {
+    const f = upload;
+    setUpload(null);
+    if (!f) return;
+    setBusy("Opening your file…");
+    try {
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      const d = await PptxDoc.load(bytes); // checks it's a real presentation
+      if (!d.count) throw new Error("That presentation has no slides.");
+      await deck.replace(bytes);
+      const per = Math.max(1, Math.round(t.minutes / d.count));
+      updateTraining(t.id, (x) => ({
+        ...x,
+        source: "uploaded",
+        theme: undefined,
+        transition: d.transition(),
+        slides: summarize(d, Array.from({ length: d.count }, () => ({ kind: "idea", title: "", bullets: [], notes: "", minutes: per }))),
+      }));
+      setSel(0);
+      setChat([]);
+    } catch (e) {
+      setProblem(e instanceof Error && /zip|central directory|end of data/i.test(e.message) ? "That file isn't a .pptx PowerPoint file." : aiErrorMessage(e));
+    }
+    setBusy("");
+  };
+
+  const boxes = doc && count ? doc.textBoxes(i) : [];
+  const video = doc && count ? doc.video(i) : null;
+  const pending = chat.filter((c) => c.proposal && !c.resolved && !isOutdated(c.proposal)).length;
   return (
     <>
-      <PageHeader
-        title={t.topic}
-        back={{ href: "/manager/", label: "Overview" }}
-        meta={
-          <span className="flex flex-wrap items-center gap-2">
-            {t.status === "draft" ? <Tag>Draft</Tag> : t.status === "published" ? <Tag tone="info">Scheduled</Tag> : <Tag tone="good">Discussion done</Tag>}
-            <span>
-              {t.slides.length} slides · about {total} min
-            </span>
-          </span>
-        }
-        actions={
-          <>
-            <label className="flex items-center gap-2 text-sm text-muted">
-              Discussion date
-              <input
-                type="date"
-                value={t.discussionDate ?? ""}
-                onChange={(e) => updateTraining(t.id, (x) => ({ ...x, discussionDate: e.target.value || undefined }))}
-                className="min-h-10 rounded-md border border-line-strong px-2 text-ink"
-              />
-            </label>
-            <button type="button" className={btn.secondary} onClick={() => downloadPptx(t)}>
-              <Icon name="download" size={16} />
-              Download .pptx
-            </button>
-            {t.status === "draft" && (
-              <button
-                type="button"
-                className={btn.primary}
-                onClick={() => {
-                  updateTraining(t.id, (x) => ({ ...x, status: "published" }));
-                  router.push("/manager/");
-                }}
-              >
-                Approve
-              </button>
-            )}
-          </>
-        }
-      />
+      <PageHeader title={t.topic} titleAside={`${count} slides · about ${total} min`} back={{ href: "/manager/", label: "Overview" }} meta={<TrainingSteps t={t} />} />
 
-      <div className="mx-auto grid max-w-[1440px] grid-cols-[minmax(0,1fr)] gap-0 lg:grid-cols-[220px_minmax(0,1fr)_320px]">
-        <aside aria-label="Slides" className="border-b border-line bg-surface lg:min-h-[calc(100vh-150px)] lg:border-b-0 lg:border-r">
-          <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
-            <span className="text-xs font-semibold uppercase tracking-wide text-muted">Slides</span>
+      {/* The tour, set apart from the deck's options. */}
+      <div className="mx-auto mt-3 max-w-[1440px] px-4 sm:px-6">
+        {bannerHidden ? (
+          <button type="button" className="inline-flex min-h-9 items-center gap-1.5 text-sm font-medium text-brand underline underline-offset-[3px]" onClick={() => setTouring(true)}>
+            Show me how
+          </button>
+        ) : (
+          <div className="flex items-center gap-3 rounded-xl bg-[#fef7e0] px-4 py-2 text-sm text-[#5c3c00]">
+            <span className="flex-1">New to the editor? Take the 1-minute tour.</span>
+            <button type="button" className="inline-flex min-h-9 items-center rounded-full bg-[#5c3c00] px-4 font-medium text-white hover:bg-[#3f2900]" onClick={() => setTouring(true)}>
+              Show me how
+            </button>
             <button
               type="button"
-              aria-label="Add slide"
-              title="Add slide"
+              aria-label="Hide the tour banner"
+              title="Hide"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full hover:bg-[#f6e7b8]"
               onClick={() => {
-                const n = [...t.slides];
-                n.splice(i + 1, 0, { kind: "idea", title: "New slide", bullets: ["New point"], notes: "", minutes: 1 });
-                setSlides(n);
-                setSel(i + 1);
+                localStorage.setItem(BANNER_HIDDEN, "1");
+                setBannerHidden(true);
               }}
-              className={btn.icon}
             >
-              <Icon name="plus" size={16} />
+              <Icon name="close" size={16} />
             </button>
           </div>
+        )}
+      </div>
+
+      {/* Deck options, one line. Labels sit above their controls. */}
+      <div className="mx-auto flex max-w-[1440px] flex-wrap items-end justify-between gap-x-6 gap-y-3 border-b border-line px-4 py-3 sm:px-6 lg:flex-nowrap">
+        <div className="flex flex-wrap items-center gap-2">
+          {uploaded ? (
+            <span className="text-sm text-muted">Your uploaded design · ask the AI to restyle any slide</span>
+          ) : (
+            <button type="button" className={btn.secondary} disabled={!!busy || !doc} onClick={() => setPicker("theme")}>
+              Change theme
+            </button>
+          )}
+          <button type="button" className={btn.secondary} disabled={!!busy || !doc} onClick={() => setPicker("transition")}>
+            Change transition
+          </button>
+          {busy && <AiWait label={busy} seconds={5} className="self-center" />}
+        </div>
+        <div className="flex flex-wrap items-end gap-2">
+          <button type="button" data-tour="upload" className={btn.secondary} onClick={() => fileInput.current?.click()}>
+            <Icon name="upload" size={16} />
+            Upload .pptx
+          </button>
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+            className="sr-only"
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={(e) => {
+              setUpload(e.target.files?.[0] ?? null);
+              e.target.value = "";
+            }}
+          />
+          <button
+            type="button"
+            className={btn.secondary}
+            disabled={!deck.bytes}
+            onClick={async () => {
+              await flush();
+              const b = await doc?.save();
+              if (b) downloadBytes(b, t.topic);
+            }}
+          >
+            <Icon name="download" size={16} />
+            Download .pptx
+          </button>
+          {t.status === "draft" && (
+            <button type="button" data-tour="schedule" className={btn.primary} onClick={() => setScheduling(true)}>
+              Schedule discussion
+            </button>
+          )}
+          {t.status === "published" && (
+            <>
+              <button type="button" className={btn.ghost} onClick={() => setScheduling(true)}>
+                Change date
+              </button>
+              <button type="button" className={btn.primary} onClick={() => updateTraining(t.id, (x) => ({ ...x, status: "completed" }))}>
+                Mark discussion done
+              </button>
+            </>
+          )}
+          {t.status === "completed" && !t.sharedWithTeam && (
+            <button type="button" className={btn.primary} onClick={() => updateTraining(t.id, (x) => ({ ...x, sharedWithTeam: true }))}>
+              Share with team
+            </button>
+          )}
+          {t.status === "completed" && t.sharedWithTeam && (
+            <button type="button" className={btn.ghost} onClick={() => updateTraining(t.id, (x) => ({ ...x, sharedWithTeam: false }))}>
+              Stop sharing
+            </button>
+          )}
+        </div>
+      </div>
+      {problem && (
+        <p role="alert" className="mx-auto flex max-w-[1440px] items-center gap-2 px-4 pt-2 text-sm text-danger sm:px-6">
+          {problem}
+          <button type="button" className={btn.ghost + " min-h-9 px-2"} onClick={() => setProblem("")}>
+            Dismiss
+          </button>
+        </p>
+      )}
+
+      <div className="mx-auto grid max-w-[1440px] grid-cols-[minmax(0,1fr)] gap-0 lg:grid-cols-[230px_minmax(0,1fr)_340px]">
+        <aside aria-label="Slides" data-tour="slides" className="border-b border-line bg-surface lg:min-h-[calc(100vh-220px)] lg:border-b-0 lg:border-r">
+          <div className="flex flex-col gap-1 border-b border-line px-4 py-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wide text-muted">Slides</span>
+              <button
+                type="button"
+                aria-label="Duplicate this slide"
+                title="Duplicate this slide"
+                disabled={!doc}
+                onClick={() => {
+                  apply((d) => d.duplicate(i), (m) => [...m.slice(0, i + 1), { ...m[i] }, ...m.slice(i + 1)], true);
+                  setSel(i + 1);
+                }}
+                className={btn.icon}
+              >
+                <Icon name="plus" size={16} />
+              </button>
+            </div>
+            <button
+              type="button"
+              className={btn.ghost + " -mx-2 justify-start px-2"}
+              disabled={thinking || !doc}
+              onClick={() => ask(regenerate, "Regenerate all slides", "all", "all")}
+            >
+              {aiBusy === "all" ? <Spinner size={16} /> : <Icon name="refresh" size={16} />}
+              {aiBusy === "all" ? "Regenerating all…" : "Regenerate all slides"}
+            </button>
+            {aiBusy === "all" && <AiWait label={`Rewriting ${count} slides…`} seconds={estimate(count, true)} />}
+          </div>
           <ol className="flex gap-2 overflow-x-auto p-2 lg:flex-col lg:gap-0 lg:p-0">
-            {t.slides.map((s, k) => (
-              <li key={idOf(s)} ref={register(idOf(s))} className="flex-none bg-surface lg:border-b lg:border-line">
-                <button
-                  type="button"
-                  onClick={() => setSel(k)}
-                  aria-current={k === i ? "true" : undefined}
-                  className={
-                    "flex w-44 items-start gap-2.5 border-l-[3px] px-3 py-2.5 text-left lg:w-full " +
-                    (k === i ? "border-brand bg-brand-wash" : "border-transparent hover:bg-subtle")
-                  }
-                >
-                  <span className="mt-0.5 w-4 text-right text-xs text-muted">{k + 1}</span>
-                  <span className="flex min-w-0 flex-col gap-0.5">
-                    <span className="truncate text-sm font-medium">{s.title}</span>
-                    <span className="text-xs text-muted">
-                      {s.kind[0].toUpperCase() + s.kind.slice(1)} · {s.minutes} min
+            {Array.from({ length: count }, (_, k) => {
+              const s = t.slides[k];
+              return (
+                <li key={paths[k] ?? k} ref={sortable.itemRef(k)} className="flex flex-none items-center bg-surface pl-1 lg:border-b lg:border-line">
+                  <DragHandle {...sortable.handleProps(k, s?.title ?? `Slide ${k + 1}`)} active={sortable.isActive(k)} />
+                  <button
+                    type="button"
+                    onClick={() => setSel(k)}
+                    aria-current={k === i ? "true" : undefined}
+                    className={
+                      "flex w-44 min-w-0 items-start gap-2.5 border-l-[3px] px-3 py-2.5 text-left lg:w-full lg:flex-1 " +
+                      (k === i ? "border-brand bg-brand-wash" : "border-transparent hover:bg-subtle")
+                    }
+                  >
+                    <span className="mt-0.5 w-4 text-right text-xs text-muted">{k + 1}</span>
+                    <span className="flex min-w-0 flex-col gap-0.5">
+                      <span className="truncate text-sm font-medium">{s?.title ?? "…"}</span>
+                      <span className="text-xs text-muted">{s?.minutes ?? 0} min</span>
                     </span>
-                  </span>
-                </button>
-              </li>
-            ))}
+                  </button>
+                </li>
+              );
+            })}
           </ol>
+          <SortableAnnouncer text={sortable.announce} />
         </aside>
 
-        {slide && (
-          <section aria-label="Selected slide" className="flex min-w-0 flex-col">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-4 py-2">
-              <span className="text-sm text-muted">
-                Slide {i + 1} of {t.slides.length}
-              </span>
-              <div className="flex flex-wrap items-center">
-                <button type="button" aria-label="Move slide up" title="Move up" className={btn.icon} disabled={i === 0} onClick={() => moveSlide(-1)}>
-                  <Icon name="up" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Move slide down"
-                  title="Move down"
-                  className={btn.icon}
-                  disabled={i === t.slides.length - 1}
-                  onClick={() => moveSlide(1)}
-                >
-                  <Icon name="down" />
-                </button>
-                <button
-                  type="button"
-                  className={btn.ghost}
-                  disabled={thinking}
-                  onClick={() =>
-                    ask(
-                      "Rewrite this slide from scratch with fresh wording and a different angle. Keep its kind, purpose and timing.",
-                      `Regenerate slide ${i + 1}`,
-                    )
-                  }
-                >
-                  <Icon name="sparkle" size={16} />
-                  Regenerate
-                </button>
-                <button
-                  type="button"
-                  aria-label="Delete slide"
-                  title="Delete slide"
-                  className={btn.icon}
-                  disabled={t.slides.length <= 1}
-                  onClick={() => { setSlides(t.slides.filter((_, k) => k !== i)); setSel(Math.max(0, i - 1)); }}
-                >
-                  <Icon name="trash" size={16} />
-                </button>
-              </div>
+        <section aria-label="Selected slide" className="flex min-w-0 flex-col">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-4 py-2">
+            <span className="text-sm text-muted">
+              Slide {count ? i + 1 : 0} of {count}
+            </span>
+            <div className="flex flex-wrap items-center">
+              <button type="button" data-tour="regenerate" className={btn.ghost} disabled={thinking || !doc} onClick={() => ask(regenerate, `Regenerate slide ${i + 1}`, "slide", "one")}>
+                {aiBusy === "one" ? <Spinner size={16} /> : <Icon name="refresh" size={16} />}
+                {aiBusy === "one" ? "Regenerating…" : "Regenerate this slide"}
+              </button>
+              <button
+                type="button"
+                aria-label="Delete slide"
+                title="Delete slide"
+                className={btn.icon}
+                disabled={count <= 1 || !doc}
+                onClick={() => {
+                  apply((d) => d.remove(i), (m) => m.filter((_, k) => k !== i), true);
+                  setSel(Math.max(0, i - 1));
+                }}
+              >
+                <Icon name="trash" size={16} />
+              </button>
             </div>
+          </div>
+          {aiBusy === "one" && <AiWait label={`Rewriting slide ${i + 1}…`} seconds={estimate(1, true)} className="px-4 pt-3" />}
 
-            <div className="flex flex-col gap-6 p-4 sm:p-6">
-              <div className="mx-auto w-full max-w-3xl shadow-[0_2px_8px_rgba(16,38,47,0.12)]">
-                <SlideView slide={slide} />
-              </div>
+          <div className="flex flex-col gap-5 p-4 sm:p-6">
+            <div className="relative mx-auto w-full max-w-3xl shadow-[0_2px_8px_rgba(16,38,47,0.12)]">
+              <SlideRender bytes={deck.bytes} index={i} video={video} label={t.slides[i]?.title} />
+            </div>
+            {deck.error && (
+              <p role="alert" className="mx-auto text-sm text-danger">
+                {deck.error}
+              </p>
+            )}
 
-              <div className="mx-auto grid w-full max-w-3xl gap-4 rounded-md border border-line bg-surface p-5 sm:grid-cols-[1fr_120px]">
-                <Field label="Title" value={slide.title} onChange={(v) => updateSlide(t.id, i, { title: v })} />
-                <label className="flex flex-col gap-1.5 text-sm font-medium">
+            <button
+              type="button"
+              data-tour="edit"
+              aria-expanded={editOpen}
+              aria-controls="slide-fields"
+              onClick={() => setEditOpen(!editOpen)}
+              className={btn.secondary + " mx-auto"}
+            >
+              <Icon name={editOpen ? "chevronDown" : "chevronRight"} size={18} />
+              Edit slide text
+            </button>
+
+            {editOpen && doc && (
+              <div id="slide-fields" className="mx-auto grid w-full max-w-3xl gap-4 rounded-md border border-line bg-surface p-5 sm:grid-cols-[1fr_120px]">
+                {boxes.map((b, k) => {
+                  const role = b.name.startsWith("sp:") ? b.name.slice(3).split("@")[0] : "";
+                  const label = boxLabels[role] ?? (b.name && !/^(TextBox|Text Placeholder|Title|Content Placeholder|Subtitle|Object)\s*\d*$/i.test(b.name) ? b.name : `Text box ${k + 1}`);
+                  return (
+                    <label key={b.id} className={"flex flex-col gap-1.5 text-sm font-medium " + (k === 0 ? "" : "sm:col-span-2")}>
+                      {label}
+                      <textarea
+                        rows={Math.min(6, Math.max(1, b.text.split("\n").length))}
+                        value={b.text}
+                        onChange={(e) => apply((d) => d.setText(i, b.id, e.target.value))}
+                        className={inputCls + " py-2 font-normal"}
+                      />
+                    </label>
+                  );
+                })}
+                <label className={"flex flex-col gap-1.5 text-sm font-medium " + (boxes.length ? "row-start-1 sm:col-start-2" : "")}>
                   Minutes
                   <MinutesInput
                     key={`${t.id}-${i}`}
-                    value={slide.minutes}
-                    onChange={(n) => updateSlide(t.id, i, { minutes: n })}
+                    value={t.slides[i]?.minutes ?? 1}
+                    onChange={(n) => updateTraining(t.id, (x) => ({ ...x, slides: x.slides.map((s, k) => (k === i ? { ...s, minutes: n } : s)) }))}
                     className={inputCls + " font-normal"}
                   />
                 </label>
                 <label className="flex flex-col gap-1.5 text-sm font-medium sm:col-span-2">
-                  Bullet points, one per line
-                  <textarea
-                    rows={4}
-                    value={slide.bullets.join("\n")}
-                    onChange={(e) => updateSlide(t.id, i, { bullets: e.target.value.split("\n") })}
-                    className={inputCls + " py-2 font-normal"}
-                  />
-                </label>
-                <div className="sm:col-span-2 grid gap-4 sm:grid-cols-2">
-                  <Field label="Discussion prompt" value={slide.prompt ?? ""} onChange={(v) => updateSlide(t.id, i, { prompt: v || undefined })} />
-                  <Field label="Video title" value={slide.videoTitle ?? ""} onChange={(v) => updateSlide(t.id, i, { videoTitle: v || undefined })} />
-                  <Field label="Video link (YouTube)" value={slide.videoUrl ?? ""} onChange={(v) => updateSlide(t.id, i, { videoUrl: v || undefined })} />
-                </div>
-                <label className="flex flex-col gap-1.5 text-sm font-medium sm:col-span-2">
                   Speaker notes
-                  <textarea
-                    rows={3}
-                    value={slide.notes}
-                    onChange={(e) => updateSlide(t.id, i, { notes: e.target.value })}
-                    className={inputCls + " py-2 font-normal"}
-                  />
+                  <textarea rows={4} value={doc.notes(i)} onChange={(e) => apply((d) => d.setNotes(i, e.target.value))} className={inputCls + " py-2 font-normal"} />
                 </label>
               </div>
-            </div>
-          </section>
-        )}
+            )}
+          </div>
+        </section>
 
-        <aside aria-label="Revise with AI" className="flex flex-col border-t border-line bg-surface lg:min-h-[calc(100vh-150px)] lg:border-l lg:border-t-0">
-          <div className="flex items-center gap-2 border-b border-line px-4 py-3">
-            <Icon name="sparkle" size={16} className="text-brand" />
+        <aside aria-label="Revise with AI" className="p-3 lg:h-[calc(200vh-8rem)]">
+          {/* A raised card: rounded, blue outline and a shadow, so it sits above the page. */}
+          <div className="flex h-full flex-col overflow-hidden rounded-2xl border-2 border-brand bg-surface shadow-[0_6px_20px_rgba(8,66,160,0.22),0_2px_6px_rgba(60,64,67,0.18)]">
+          <div className="flex items-center gap-2 bg-brand px-4 py-3 text-white">
+            <Icon name="sparkle" size={16} className="text-nav-muted" />
             <span className="text-sm font-semibold">Revise with AI</span>
           </div>
-          <div className="flex flex-1 flex-col gap-3 p-4">
-            {chat.length === 0 && (
-              <p className="text-sm text-muted">
-                Describe a change to slide {i + 1}. You&apos;ll review each suggested edit before it&apos;s applied.
-              </p>
-            )}
-            {chat.map((c, k) =>
-              c.from === "you" ? (
-                <div key={k} className="max-w-[85%] self-end rounded-md bg-nav px-3 py-2 text-sm text-nav-text">
-                  {c.text}
-                </div>
-              ) : !c.proposal ? (
-                <div
-                  key={k}
-                  role={c.error ? "alert" : "status"}
-                  className={"rounded-md border px-3 py-2 text-sm " + (c.error ? "border-[#f3c1bd] bg-[#fdf0ef] text-[#b42318]" : "border-line text-muted")}
-                >
-                  {c.text}
-                </div>
-              ) : (
-                <div key={k} className="flex flex-col gap-2 rounded-md border border-line bg-surface text-sm">
-                  <div className="border-b border-line px-3 py-2 text-sm font-medium">
-                    Slide {c.proposal ? c.proposal.slide + 1 : ""}: {c.text}
-                  </div>
-                  {c.proposal && (
-                    <div className="flex flex-col gap-1 px-3 pb-3">
-                      {c.proposal.after.title !== c.proposal.before.title && (
-                        <div>
-                          <span className="text-muted">Title:</span> {c.proposal.after.title}
-                        </div>
-                      )}
-                      {c.proposal.before.bullets
-                        .filter((b) => !c.proposal!.after.bullets.includes(b))
-                        .map((b) => (
-                          <div key={"o" + b} className="bg-[#fbe9e7] px-1.5 py-0.5 text-[#7a2a1d] line-through">
-                            {b}
-                          </div>
-                        ))}
-                      {c.proposal.after.bullets
-                        .filter((b) => !c.proposal!.before.bullets.includes(b))
-                        .map((b) => (
-                          <div key={"n" + b} className="bg-good-soft px-1.5 py-0.5 text-good">
-                            {b}
-                          </div>
-                        ))}
-                      {(c.proposal.after.prompt ?? "") !== (c.proposal.before.prompt ?? "") && (
-                        <div>
-                          <span className="text-muted">Discuss:</span> {c.proposal.after.prompt || "(removed)"}
-                        </div>
-                      )}
-                      {c.proposal.after.notes !== c.proposal.before.notes && (
-                        <div className="text-xs text-muted">Speaker notes updated</div>
-                      )}
-                      {c.resolved ? (
-                        <div className="pt-1 text-xs font-medium text-muted">{c.resolved === "accepted" ? "Applied" : "Dismissed"}</div>
-                      ) : (
-                        <div className="flex gap-2 pt-1">
-                          <button type="button" className={btn.primary} onClick={() => resolve(k, true)}>
-                            Apply
-                          </button>
-                          <button type="button" className={btn.secondary} onClick={() => resolve(k, false)}>
-                            Dismiss
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              ),
-            )}
-          </div>
           <form
-            className="flex gap-2 border-t border-line p-3"
+            data-tour="revise"
+            className="flex flex-col gap-2 border-b border-line p-3"
             onSubmit={(e) => {
               e.preventDefault();
               send();
             }}
           >
-            <label className="sr-only" htmlFor="chat">
-              Ask for a change
-            </label>
-            <input
-              id="chat"
-              value={msg}
-              onChange={(e) => setMsg(e.target.value)}
-              placeholder="e.g. Make the scenario about remote work"
-              className={inputCls}
-            />
-            <button type="submit" aria-label="Send" className={btn.primary + " px-3"} disabled={thinking || !msg.trim()}>
-              <Icon name="send" size={16} />
-            </button>
+            <fieldset className="flex gap-4 text-sm">
+              <legend className="sr-only">Change</legend>
+              <label className="flex min-h-8 items-center gap-1.5">
+                <input type="radio" name="scope" checked={scope === "slide"} onChange={() => setScope("slide")} className="h-4 w-4 accent-brand" />
+                This slide
+              </label>
+              <label className="flex min-h-8 items-center gap-1.5">
+                <input type="radio" name="scope" checked={scope === "all"} onChange={() => setScope("all")} className="h-4 w-4 accent-brand" />
+                All slides
+              </label>
+            </fieldset>
+            <div className="flex gap-2">
+              <label className="sr-only" htmlFor="chat">
+                Ask for a change
+              </label>
+              <input
+                id="chat"
+                value={msg}
+                onChange={(e) => setMsg(e.target.value)}
+                placeholder="e.g. Simplify wording"
+                className={inputCls}
+              />
+              <button type="submit" aria-label="Send" className={btnSm.primary + " self-center px-2.5"} disabled={thinking || !msg.trim() || !doc}>
+                <Icon name="send" size={16} />
+              </button>
+            </div>
+            <p className="text-xs text-muted">The AI can change wording and design: layout, colors, fonts and shapes.</p>
           </form>
+          {pending > 1 && (
+            <div className="border-b border-line px-4 py-2">
+              <button type="button" className={btnSm.primary} onClick={applyAll}>
+                Apply all {pending}
+              </button>
+            </div>
+          )}
+          <div ref={chatBox} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 max-lg:max-h-[70vh]">
+            {chat.length === 0 && (
+              <p className="text-sm text-muted">
+                Describe a change to {scope === "all" ? "every slide" : `slide ${i + 1}`}. You&apos;ll see each suggested edit before it&apos;s applied.
+              </p>
+            )}
+            {chat.map((c, k) => {
+              if (c.from === "you")
+                return (
+                  <div key={k} data-from="you" className="max-w-[85%] self-end rounded-md bg-nav px-3 py-2 text-sm text-nav-text">
+                    {c.text}
+                  </div>
+                );
+              if (!c.proposal)
+                return (
+                  <div
+                    key={k}
+                    role={c.error ? "alert" : "status"}
+                    className={"rounded-md border px-3 py-2 text-sm " + (c.error ? "border-[#f3c1bd] bg-[#fdf0ef] text-[#b42318]" : "border-line text-muted")}
+                  >
+                    {c.pending ? (
+                      <span className="flex items-start gap-2.5">
+                        <span className="mt-px text-brand">
+                          <Spinner />
+                        </span>
+                        <span>
+                          <span className="font-medium text-ink">{c.text}</span> Usually takes about {estimate(aiBusy === "all" || (aiBusy === "chat" && scope === "all") ? count : 1, aiBusy !== "chat")} seconds.
+                        </span>
+                      </span>
+                    ) : (
+                      c.text
+                    )}
+                  </div>
+                );
+              const outdated = !c.resolved && isOutdated(c.proposal);
+              return (
+                <div key={k} className="flex flex-col gap-2 rounded-md border border-line bg-canvas p-3 text-sm">
+                  <div className="font-medium">
+                    Slide {c.proposal.index + 1}: {c.text}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-xs text-muted">
+                    <figure className="m-0 flex flex-col gap-1">
+                      <SlideRender bytes={deck.bytes} index={Math.max(0, paths.indexOf(c.proposal.path))} />
+                      <figcaption>Now</figcaption>
+                    </figure>
+                    <figure className="m-0 flex flex-col gap-1">
+                      <SlideRender bytes={c.proposal.preview} index={c.proposal.index} />
+                      <figcaption>Suggested</figcaption>
+                    </figure>
+                  </div>
+                  {c.resolved ? (
+                    <div className="text-xs font-medium text-muted">{c.resolved === "accepted" ? "Applied" : "Dismissed"}</div>
+                  ) : outdated ? (
+                    <div className="text-xs font-medium text-muted">The slide changed after this suggestion, so it can&apos;t be applied.</div>
+                  ) : (
+                    <div className="flex gap-2">
+                      <button type="button" className={btnSm.primary} onClick={() => resolve(k, true)}>
+                        Apply
+                      </button>
+                      <button type="button" className={btnSm.secondary} onClick={() => resolve(k, false)}>
+                        Dismiss
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          </div>
         </aside>
       </div>
+
+      {picker === "theme" && doc && (
+        <ThemePicker
+          doc={doc}
+          slides={t.slides}
+          topic={t.topic}
+          current={themeId}
+          teamTheme={team.theme}
+          onCancel={() => setPicker(null)}
+          onApply={(th) => {
+            setPicker(null);
+            pickTheme(th);
+          }}
+        />
+      )}
+      {picker === "transition" && (
+        <TransitionPicker
+          bytes={deck.bytes}
+          from={i}
+          to={count > 1 ? (i + 1) % count : i}
+          current={transition}
+          themeDefault={uploaded ? null : themes[themeId].transition}
+          onCancel={() => setPicker(null)}
+          onApply={(tr) => {
+            setPicker(null);
+            changeTransition(tr);
+          }}
+        />
+      )}
+
+      <ScheduleDialog
+        open={scheduling}
+        date={t.discussionDate}
+        onCancel={() => setScheduling(false)}
+        onSave={async (date) => {
+          setScheduling(false);
+          await flush();
+          updateTraining(t.id, (x) => ({ ...x, discussionDate: date, status: date ? "published" : "draft" }));
+          router.push("/manager/");
+        }}
+      />
+
+      <Modal open={!!themeAsk} onClose={() => setThemeAsk(null)} title={`Change to the ${themeAsk ? themes[themeAsk.theme].name : ""} theme?`}>
+        <p className="text-base leading-relaxed text-muted">
+          Your text stays. {themeAsk && themeAsk.slides.length === 1 ? "Slide" : "Slides"} {themeAsk?.slides.join(", ").replace(/, (\d+)$/, " and $1")}{" "}
+          {themeAsk && themeAsk.slides.length === 1 ? "has" : "have"} design changes that will be replaced with the new theme&apos;s design.
+        </p>
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" className={btn.secondary} onClick={() => setThemeAsk(null)} autoFocus>
+            Cancel
+          </button>
+          <button type="button" className={btn.primary} onClick={() => themeAsk && changeTheme(themeAsk.theme)}>
+            Change theme
+          </button>
+        </div>
+      </Modal>
+
+      <Modal open={!!upload} onClose={() => setUpload(null)} title="Use your own PowerPoint?">
+        <p className="text-base leading-relaxed text-muted">
+          &ldquo;{upload?.name}&rdquo; will replace this training&apos;s slides. Everything in your file is kept as is,
+          including transitions, animations and pictures. You can still edit text, reorder slides and ask the AI to
+          restyle any slide.
+        </p>
+        <p className="flex items-center gap-2 rounded-xl bg-danger-soft px-4 py-3 text-base font-medium text-danger">
+          <Icon name="trash" size={18} />
+          The current slides will be permanently replaced.
+        </p>
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" className={btn.secondary} onClick={() => setUpload(null)} autoFocus>
+            Cancel
+          </button>
+          <button type="button" className={btn.danger} onClick={doUpload}>
+            Replace slides
+          </button>
+        </div>
+      </Modal>
+
+      <Tour stops={tourStops} open={touring} onClose={endTour} />
     </>
   );
 }
 
-function Field({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+// The next time this month and day comes around (today counts), as yyyy-mm-dd.
+function nextDate(month: number, day: number) {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  let year = now.getFullYear();
+  const fit = (y: number) => Math.min(day, new Date(y, month, 0).getDate());
+  if (new Date(year, month - 1, fit(year)) < today) year += 1;
+  return `${year}-${String(month).padStart(2, "0")}-${String(fit(year)).padStart(2, "0")}`;
+}
+
+// Pick a discussion date (month and day; the year is the next one that date
+// comes around), or leave the training unscheduled (it stays a draft).
+function ScheduleDialog({ open, date, onCancel, onSave }: { open: boolean; date?: string; onCancel: () => void; onSave: (date: string | undefined) => void }) {
+  const [choice, setChoice] = useState<"date" | "later" | null>(null);
+  const [month, setMonth] = useState(0); // 1-12, 0 = not picked
+  const [day, setDay] = useState(0);
+  useEffect(() => {
+    if (open) {
+      setChoice(null);
+      setMonth(date ? Number(date.slice(5, 7)) : 0);
+      setDay(date ? Number(date.slice(8, 10)) : 0);
+    }
+  }, [open, date]);
+  const value = month && day ? nextDate(month, day) : "";
+  const days = month ? new Date(2028, month, 0).getDate() : 31; // 2028 is a leap year, so Feb 29 is offered
+  const ready = choice === "later" || (choice === "date" && !!value);
+  const select = inputCls + " w-auto font-normal";
   return (
-    <label className="flex flex-col gap-1.5 text-sm font-medium">
-      {label}
-      <input type="text" value={value} onChange={(e) => onChange(e.target.value)} className={inputCls + " font-normal"} />
-    </label>
+    <Modal open={open} onClose={onCancel} title="Schedule discussion">
+      <fieldset className="flex flex-col gap-3">
+        <legend className="sr-only">When</legend>
+        <div className="flex items-start gap-3 rounded-xl bg-surface p-4">
+          <input id="when-date" type="radio" name="when" checked={choice === "date"} onChange={() => setChoice("date")} className="mt-1 h-5 w-5 accent-[#0842a0]" />
+          <div className="flex flex-1 flex-col gap-2">
+            <label htmlFor="when-date" className="cursor-pointer text-base font-medium">
+              Pick a date
+            </label>
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="flex flex-col gap-1 text-sm font-medium" htmlFor="when-month">
+                Month
+                <select
+                  id="when-month"
+                  value={month}
+                  onChange={(e) => {
+                    setMonth(Number(e.target.value));
+                    setChoice("date");
+                  }}
+                  className={select}
+                >
+                  <option value={0} disabled>
+                    Month
+                  </option>
+                  {MONTHS.map((m, k) => (
+                    <option key={m} value={k + 1}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-sm font-medium" htmlFor="when-day">
+                Day
+                <select
+                  id="when-day"
+                  value={day}
+                  onChange={(e) => {
+                    setDay(Number(e.target.value));
+                    setChoice("date");
+                  }}
+                  className={select}
+                >
+                  <option value={0} disabled>
+                    Day
+                  </option>
+                  {Array.from({ length: days }, (_, k) => (
+                    <option key={k + 1} value={k + 1}>
+                      {k + 1}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {value && (
+              <span className="text-sm text-muted" aria-live="polite">
+                {new Date(value + "T12:00:00").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
+              </span>
+            )}
+          </div>
+        </div>
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl bg-surface p-4">
+          <input type="radio" name="when" checked={choice === "later"} onChange={() => setChoice("later")} className="mt-1 h-5 w-5 accent-[#0842a0]" />
+          <span className="flex flex-col gap-1">
+            <span className="text-base font-medium">Leave unscheduled for now</span>
+            <span className="text-sm text-muted">It stays a draft. You can schedule it any time.</span>
+          </span>
+        </label>
+      </fieldset>
+      <div className="flex flex-wrap justify-end gap-2">
+        <button type="button" className={btn.secondary} onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="button" className={btn.primary} disabled={!ready} onClick={() => onSave(choice === "date" ? value : undefined)}>
+          Save Presentation
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+// Each theme shown on the deck's first two slides, then Apply.
+function ThemePicker({
+  doc,
+  slides,
+  topic,
+  current,
+  teamTheme,
+  onCancel,
+  onApply,
+}: {
+  doc: PptxDoc;
+  slides: Slide[];
+  topic: string;
+  current: ThemeId;
+  teamTheme: ThemeId;
+  onCancel: () => void;
+  onApply: (t: ThemeId) => void;
+}) {
+  const [chosen, setChosen] = useState<ThemeId>(current);
+  const [samples, setSamples] = useState<Partial<Record<ThemeId, Uint8Array>>>({});
+  useEffect(() => {
+    let live = true;
+    // The first two slides that can be redrawn (generated slides with named text boxes).
+    const plans = slides
+      .map((s, k) => doc.plan(k, s.minutes, s.kind))
+      .filter((p): p is NonNullable<typeof p> => !!p)
+      .slice(0, 2);
+    (async () => {
+      for (const th of themeList) {
+        const bytes = await buildDeck(plans, th.id, "none", topic);
+        if (!live) return;
+        setSamples((m) => ({ ...m, [th.id]: bytes }));
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [doc, slides, topic]);
+
+  return (
+    <Modal open onClose={onCancel} title="Change theme" wide>
+      <div role="radiogroup" aria-label="Themes" className="grid max-h-[65vh] gap-3 overflow-y-auto p-1 sm:grid-cols-2">
+        {themeList.map((th) => {
+          const on = chosen === th.id;
+          return (
+            <button
+              key={th.id}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() => setChosen(th.id)}
+              className={"flex flex-col gap-2 rounded-2xl p-3 text-left " + (on ? "bg-brand-wash outline outline-[3px] outline-brand" : "bg-surface hover:bg-subtle")}
+            >
+              <span className="flex flex-wrap items-baseline gap-2 text-base font-medium">
+                {th.name}
+                {th.id === current && <span className="text-sm font-normal text-muted">Current</span>}
+                {th.id === teamTheme && <span className="text-sm font-normal text-muted">Team default</span>}
+              </span>
+              <span className="grid grid-cols-2 gap-2">
+                <SlideRender bytes={samples[th.id] ?? null} index={0} />
+                <SlideRender bytes={samples[th.id] ?? null} index={1} />
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="flex flex-wrap justify-end gap-2">
+        <button type="button" className={btn.secondary} onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="button" className={btn.primary} disabled={chosen === current} onClick={() => onApply(chosen)}>
+          Apply
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+const transitionAnim: Record<TransitionId, string> = {
+  fade: "tr-fade .7s ease both",
+  wipe: "tr-wipe .7s ease both",
+  push: "tr-push-in .6s ease both",
+  cover: "tr-cover .6s ease both",
+  split: "tr-split .7s ease both",
+  zoom: "tr-zoom .6s ease both",
+  none: "none",
+};
+
+// A list of transitions with one big preview that loops the selected one
+// from the current slide to the next, then Apply.
+function TransitionPicker({
+  bytes,
+  from,
+  to,
+  current,
+  themeDefault,
+  onCancel,
+  onApply,
+}: {
+  bytes: Uint8Array | null;
+  from: number;
+  to: number;
+  current: TransitionId | "original";
+  themeDefault: TransitionId | null;
+  onCancel: () => void;
+  onApply: (t: TransitionId) => void;
+}) {
+  const [chosen, setChosen] = useState<TransitionId | "original">(current);
+  const [loop, setLoop] = useState(0);
+  useEffect(() => {
+    setLoop((n) => n + 1);
+    const timer = setInterval(() => setLoop((n) => n + 1), 2200);
+    return () => clearInterval(timer);
+  }, [chosen]);
+  const kind = chosen === "original" ? null : chosen;
+  const options: { id: TransitionId | "original"; name: string }[] = [
+    ...(current === "original" ? [{ id: "original" as const, name: "Keep the file's own" }] : []),
+    ...transitionList,
+  ];
+
+  return (
+    <Modal open onClose={onCancel} title="Change transition" wide>
+      <div className="grid gap-4 sm:grid-cols-[180px_1fr]">
+        <div role="radiogroup" aria-label="Transitions" className="flex flex-col gap-1">
+          {options.map((x) => {
+            const on = chosen === x.id;
+            return (
+              <button
+                key={x.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => setChosen(x.id)}
+                className={"flex min-h-11 flex-col justify-center rounded-xl px-3 py-1.5 text-left text-base " + (on ? "bg-brand-soft font-medium text-brand-ink" : "hover:bg-subtle")}
+              >
+                {x.name}
+                {(x.id === current || x.id === themeDefault) && (
+                  <span className="text-xs font-normal text-muted">
+                    {[x.id === current ? "Current" : "", x.id === themeDefault ? "Theme default" : ""].filter(Boolean).join(" · ")}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex flex-col gap-2">
+          <div className="relative overflow-hidden bg-black shadow-[0_2px_8px_rgba(16,38,47,0.12)]" style={{ aspectRatio: "16 / 9" }}>
+            {kind && kind !== "none" ? (
+              <div key={loop} aria-hidden="true" className="absolute inset-0">
+                <div className="absolute inset-0" style={{ animation: kind === "push" ? "tr-push-out .6s ease .6s both" : undefined }}>
+                  <SlideRender bytes={bytes} index={from} />
+                </div>
+                <div className="absolute inset-0" style={{ animation: transitionAnim[kind].replace(" ease", " ease .6s") }}>
+                  <SlideRender bytes={bytes} index={to} />
+                </div>
+              </div>
+            ) : (
+              <div className="absolute inset-0">
+                <SlideRender bytes={bytes} index={kind === "none" && loop % 2 ? to : from} />
+              </div>
+            )}
+          </div>
+          <p className="text-sm text-muted" aria-live="polite">
+            {kind === null
+              ? "Your file's own transitions can't be previewed here. Download the .pptx to see them."
+              : kind === "none"
+                ? "No transition: slides change instantly."
+                : `${transitionList.find((x) => x.id === kind)?.name}, from slide ${from + 1} to slide ${to + 1}. Plays on a loop.`}
+          </p>
+        </div>
+      </div>
+      <div className="flex flex-wrap justify-end gap-2">
+        <button type="button" className={btn.secondary} onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="button" className={btn.primary} disabled={chosen === current || chosen === "original"} onClick={() => chosen !== "original" && onApply(chosen)}>
+          Apply
+        </button>
+      </div>
+    </Modal>
   );
 }

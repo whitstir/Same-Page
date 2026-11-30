@@ -100,7 +100,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem(KEY);
-      if (raw) setState({ ...initialState, ...JSON.parse(raw) });
+      if (raw) {
+        const saved = JSON.parse(raw);
+        // Older saves don't have newer team settings (theme, AI rules).
+        setState({ ...initialState, ...saved, team: { ...initialTeamSetup, ...saved.team } });
+      }
     } catch {
       // storage unavailable: start fresh
     }

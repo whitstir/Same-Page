@@ -1,6 +1,7 @@
 import { weekLabels } from "@/lib/data";
 
 const ACCENT = "#0b57d0";
+export const VALUE_ACCENT = "#7b3fb0";
 const GRID = "#dde3ea";
 const AXIS = "#747775";
 const LABEL = "#444746";
@@ -10,10 +11,12 @@ export function GoalChart({
   values,
   title,
   markers = [],
+  color = ACCENT,
 }: {
   values: number[];
   title: string;
   markers?: { topic: string; week: number }[];
+  color?: string;
 }) {
   if (values.length === 0)
     return <p className="py-6 text-base text-muted">No ratings yet. Members rate this in their next weekly survey.</p>;
@@ -44,10 +47,10 @@ export function GoalChart({
             <title>{`Discussion: ${m.topic}`}</title>
           </line>
         ))}
-        <polygon points={area} fill={ACCENT} opacity="0.1" />
-        <polyline points={pts} fill="none" stroke={ACCENT} strokeWidth="2.5" />
+        <polygon points={area} fill={color} opacity="0.1" />
+        <polyline points={pts} fill="none" stroke={color} strokeWidth="2.5" />
         {values.map((v, i) => (
-          <circle key={i} cx={x(i)} cy={y(v)} r="3.5" fill="#fff" stroke={ACCENT} strokeWidth="2">
+          <circle key={i} cx={x(i)} cy={y(v)} r="3.5" fill="#fff" stroke={color} strokeWidth="2">
             <title>{`${weekLabels[i]}: ${v.toFixed(1)}`}</title>
           </circle>
         ))}
@@ -69,7 +72,7 @@ export function GoalChart({
   );
 }
 
-export function Sparkline({ values }: { values: number[] }) {
+export function Sparkline({ values, color = ACCENT }: { values: number[]; color?: string }) {
   if (values.length < 2) return <span className="w-28 flex-none" aria-hidden="true" />;
   const w = 112;
   const h = 32;
@@ -77,8 +80,8 @@ export function Sparkline({ values }: { values: number[] }) {
   const d = pts.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ");
   return (
     <svg aria-hidden="true" width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="hidden flex-none sm:block">
-      <path d={`${d} L${w} ${h} L0 ${h} Z`} fill={ACCENT} opacity="0.12" />
-      <path d={d} fill="none" stroke={ACCENT} strokeWidth="2" />
+      <path d={`${d} L${w} ${h} L0 ${h} Z`} fill={color} opacity="0.12" />
+      <path d={d} fill="none" stroke={color} strokeWidth="2" />
     </svg>
   );
 }
