@@ -4,7 +4,7 @@ A web app that helps teams resolve conflict and work on team goals through short
 
 ## Prototype
 
-The live site is a prototype of Prototype 1's screens: the member weekly survey (with Review summary), past trainings and profile, and the manager overview, training wizard, slide editor, Team Goals, members and profile.
+The live site is a prototype of Prototype 1's screens: the member weekly survey (with Review summary), past trainings and profile, and the manager overview, training wizard, slide editor, Team Ratings, members and profile.
 
 - **No database.** Everything is saved in each browser's localStorage. The team, its goals, profiles, the anonymous team summary, the goal trends and past trainings are sample data.
 - **Accessibility.** Text colors meet WCAG AAA contrast (pairs are listed in `src/app/globals.css`), controls are at least 44px, and every page passes an axe-core scan for WCAG 2.2 A/AA/AAA and best practices.

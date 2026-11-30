@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
-import { formatDate, teamSummary, type Training } from "@/lib/data";
+import { formatDate, teamSummary, weeklySummaries, type Training } from "@/lib/data";
 import { deleteDeck, downloadTraining } from "@/lib/deckStore";
 import { btn, ButtonLink, ConfirmDelete, Modal, PageBody, PageHeader, Panel, ShowMore, Tag, useShowMore } from "@/components/ui";
 import { Icon } from "@/components/Icon";
@@ -90,7 +90,7 @@ export default function Overview() {
             )}
             <span className="text-base text-muted">
               {lowest && <>{lowest.history[lowest.history.length - 1].toFixed(1)} of 5 · </>}
-              <Link href="/manager/goals/">See Team Goals</Link>
+              <Link href="/manager/goals/">See Team Ratings</Link>
             </span>
           </div>
         </div>
@@ -127,6 +127,7 @@ export default function Overview() {
                   <SummaryList title="Issues raised" items={teamSummary.issues} />
                 </div>
               </details>
+              <PastWeeks />
             </>
           ) : (
             <p className="py-4 text-base text-muted">The summary appears once at least 3 members have responded.</p>
@@ -238,5 +239,41 @@ function SummaryList({ title, items }: { title: string; items: string[] }) {
         ))}
       </ul>
     </div>
+  );
+}
+
+// Earlier weeks' team summaries under this week's, newest first, 3 at a time.
+function PastWeeks() {
+  const past = weeklySummaries.slice(1);
+  const paging = useShowMore(past.length);
+  if (!past.length) return null;
+  return (
+    <section aria-labelledby="h-past-weeks" className="mt-2 flex flex-col gap-2 border-t-2 border-canvas pt-4">
+      <h3 id="h-past-weeks" className="text-lg font-medium">
+        Past weeks
+      </h3>
+      <ul className="flex flex-col overflow-hidden rounded-xl">
+        {past.slice(0, paging.visible).map((w) => (
+          <li key={w.week} className="border-t-2 border-surface bg-canvas px-4 py-3 first:border-t-0">
+            <p className="text-sm text-muted">Week of {w.week}</p>
+            <p className="text-base">
+              <span className="font-medium">Top need:</span> {w.topNeed}
+            </p>
+            <details className="group">
+              <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-full text-base font-medium text-brand">
+                <Icon name="chevronRight" size={18} className="transition-transform group-open:rotate-90" />
+                Show wins, friction and issues
+              </summary>
+              <div className="mt-2 grid gap-0.5 overflow-hidden rounded-xl md:grid-cols-3">
+                <SummaryList title="Wins" items={w.wins} />
+                <SummaryList title="Friction" items={w.friction} />
+                <SummaryList title="Issues raised" items={w.issues} />
+              </div>
+            </details>
+          </li>
+        ))}
+      </ul>
+      <ShowMore more={paging.more} noun={["week", "weeks"]} onMore={paging.showMore} canFewer={paging.canFewer} onFewer={paging.showFewer} />
+    </section>
   );
 }

@@ -3,9 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
-import { defaultRules, weeklySummaries, reminderOptions, surveyCloseOptions, surveyOpenOptions, type AiRule, type Goal, type TeamSetup } from "@/lib/data";
+import { defaultRules, reminderOptions, surveyCloseOptions, surveyOpenOptions, type AiRule, type Goal, type TeamSetup } from "@/lib/data";
 import { themeList, type ThemeId } from "@/lib/themes";
-import { btn, ConfirmDelete, inputCls, Modal, PageBody, PageHeader, SaveStatus, ShowMore, useShowMore } from "@/components/ui";
+import { btn, ConfirmDelete, inputCls, Modal, PageBody, PageHeader, SaveStatus, ShowMore, Tip, useShowMore } from "@/components/ui";
 import { Icon } from "@/components/Icon";
 import { GoalChart, Sparkline, VALUE_ACCENT, weekIndex } from "@/components/GoalChart";
 import { useAutosave } from "@/components/autosave";
@@ -14,7 +14,7 @@ type Kind = Goal["kind"];
 const words = (k: Kind) => (k === "goal" ? { one: "goal", many: "goals", Title: "Goals" } : { one: "value", many: "values", Title: "Values" });
 
 export default function TeamGoalsPage() {
-  const { undo, redo, canUndo, canRedo } = useStore();
+  const { undo, redo, canUndo, canRedo, undoLabel, redoLabel } = useStore();
   const [settingsOpen, setSettingsOpen] = useState(false);
   // "Edit in Team settings" links here with ?settings=1.
   useEffect(() => {
@@ -24,17 +24,22 @@ export default function TeamGoalsPage() {
   return (
     <>
       <PageHeader
-        title="Team Goals"
+        title="Team Ratings"
         actions={
           <>
-            <button type="button" className={btn.secondary} onClick={undo} disabled={!canUndo} aria-keyshortcuts="Control+Z">
-              <Icon name="undo" size={18} />
-              Undo
-            </button>
-            <button type="button" className={btn.secondary} onClick={redo} disabled={!canRedo} aria-keyshortcuts="Control+Shift+Z">
-              <Icon name="redo" size={18} />
-              Redo
-            </button>
+            {/* Undo and redo only cover edits made on this page. */}
+            <Tip text={canUndo ? `Undo: ${undoLabel}` : "Nothing to undo on this page"}>
+              <button type="button" className={btn.secondary} onClick={undo} disabled={!canUndo} aria-keyshortcuts="Control+Z">
+                <Icon name="undo" size={18} />
+                Undo
+              </button>
+            </Tip>
+            <Tip text={canRedo ? `Redo: ${redoLabel}` : "Nothing to redo on this page"}>
+              <button type="button" className={btn.secondary} onClick={redo} disabled={!canRedo} aria-keyshortcuts="Control+Shift+Z">
+                <Icon name="redo" size={18} />
+                Redo
+              </button>
+            </Tip>
             <button type="button" className={btn.secondary} onClick={() => setSettingsOpen(true)}>
               <Icon name="settings" size={18} />
               Team settings
@@ -43,7 +48,6 @@ export default function TeamGoalsPage() {
         }
       />
       <PageBody>
-        <WeeklySummaries />
         <GoalSection kind="goal" />
         <GoalSection kind="core value" />
       </PageBody>
@@ -388,61 +392,6 @@ function TeamSettings({ open, onClose }: { open: boolean; onClose: () => void })
         }}
       />
     </>
-  );
-}
-
-// Past weeks' team summaries, newest first, 3 at a time.
-function WeeklySummaries() {
-  const paging = useShowMore(weeklySummaries.length);
-  return (
-    <section aria-labelledby="h-weekly" className="flex flex-col gap-3">
-      <h2 id="h-weekly" className="text-[1.6rem] font-medium leading-tight">
-        Weekly summaries
-      </h2>
-      <div className="overflow-hidden rounded-2xl bg-surface">
-        <ul className="flex flex-col">
-          {weeklySummaries.slice(0, paging.visible).map((s) => (
-            <li key={s.week} className="border-t-2 border-canvas px-5 py-3 first:border-t-0">
-              <p className="text-sm text-muted">Week of {s.week}</p>
-              <p className="text-lg">
-                <span className="font-medium">Top need:</span> {s.topNeed}
-              </p>
-              <details className="group">
-                <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-full text-base font-medium text-brand">
-                  <Icon name="chevronRight" size={18} className="transition-transform group-open:rotate-90" />
-                  Show wins, friction and issues
-                </summary>
-                <div className="mt-2 grid gap-0.5 overflow-hidden rounded-xl md:grid-cols-3">
-                  {(
-                    [
-                      ["Wins", s.wins],
-                      ["Friction", s.friction],
-                      ["Issues raised", s.issues],
-                    ] as const
-                  ).map(([title, items]) => (
-                    <div key={title} className="bg-canvas p-4">
-                      <h3 className="mb-2 text-base font-medium">{title}</h3>
-                      <ul className="flex list-disc flex-col gap-1.5 pl-5 text-base leading-relaxed">
-                        {items.map((x) => (
-                          <li key={x}>{x}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-                </div>
-              </details>
-            </li>
-          ))}
-        </ul>
-        <ShowMore
-          more={paging.more}
-          noun={["week", "weeks"]}
-          onMore={paging.showMore}
-          canFewer={paging.canFewer}
-          onFewer={paging.showFewer}
-        />
-      </div>
-    </section>
   );
 }
 

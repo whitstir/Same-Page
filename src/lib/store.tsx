@@ -4,11 +4,14 @@
 // (React state, mirrored to localStorage so a page refresh keeps your place).
 // There is no database; the AI calls go through src/lib/ai.tsx.
 //
-// Undo: `edit` records a snapshot so the change can be undone (toast button,
-// the Undo/Redo buttons, or Ctrl+Z). `remove` is for permanent deletes: it
-// clears the undo history, because a confirmed delete can't be brought back.
+// Undo: `edit` records what a change did so it can be undone (toast button,
+// the Undo/Redo buttons, or Ctrl+Z). Each page has its own undo history: undo
+// only steps back through edits made on the current page, and restores only
+// the parts of the app that edit touched. `remove` is for permanent deletes:
+// it clears the undo history, because a confirmed delete can't be brought back.
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import {
   initialGoals,
   initialManagerProfile,
@@ -75,10 +78,14 @@ type Store = State & {
   edit: (message: string, fn: (s: State) => State, key?: string) => void;
   /** A permanent delete: applies the change and clears undo history. */
   remove: (message: string, fn: (s: State) => State) => void;
+  /** Undo / redo the last edit made on the current page. */
   undo: () => void;
   redo: () => void;
   canUndo: boolean;
   canRedo: boolean;
+  /** What undo / redo would do on this page, e.g. "Goal added". */
+  undoLabel: string;
+  redoLabel: string;
   updateTraining: (id: string, fn: (t: Training) => Training) => void;
   updateSlide: (trainingId: string, index: number, patch: Partial<Slide>) => void;
   reset: () => void;
@@ -91,8 +98,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [loaded, setLoaded] = useState(false);
   const stateRef = useRef(state);
   stateRef.current = state;
-  const past = useRef<State[]>([]);
-  const future = useRef<State[]>([]);
+  // History entries: the page they were made on, what they did, and the state
+  // before and after. `future` is newest-first.
+  type Entry = { scope: string; message: string; before: State; after: State };
+  const past = useRef<Entry[]>([]);
+  const future = useRef<Entry[]>([]);
+  const pathname = usePathname() || "/";
+  const scope = pathname.endsWith("/") ? pathname : pathname + "/";
+  const scopeRef = useRef(scope);
+  scopeRef.current = scope;
   const lastKey = useRef<{ key: string; at: number } | null>(null);
   const [historyTick, setHistoryTick] = useState(0);
   const [toast, setToast] = useState<Toast | null>(null);
@@ -127,15 +141,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const edit = useCallback(
     (message: string, fn: (s: State) => State, key?: string) => {
       const now = Date.now();
-      const merge = key && lastKey.current?.key === key && now - lastKey.current.at < 2000;
-      if (!merge) {
-        past.current = [...past.current, stateRef.current].slice(-MAX_HISTORY);
-        future.current = [];
+      const here = scopeRef.current;
+      const before = stateRef.current;
+      const after = fn(before);
+      const last = past.current[past.current.length - 1];
+      const merge = key && lastKey.current?.key === key && now - lastKey.current.at < 2000 && last?.scope === here;
+      if (merge) {
+        last.after = after;
+      } else {
+        past.current = [...past.current, { scope: here, message, before, after }].slice(-MAX_HISTORY);
+        future.current = future.current.filter((e) => e.scope !== here);
         setHistoryTick((n) => n + 1);
         show(message, true);
       }
       lastKey.current = key ? { key, at: now } : null;
-      setState(fn);
+      stateRef.current = after;
+      setState(after);
     },
     [show],
   );
@@ -152,26 +173,37 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [show],
   );
 
+  // Put back only the parts of the state an edit changed (goals, team, ...).
+  const restore = (from: State, to: State) => {
+    const cur = stateRef.current;
+    const next = { ...cur } as Record<string, unknown>;
+    for (const k of Object.keys(to) as (keyof State)[]) if (from[k] !== to[k]) next[k] = to[k];
+    stateRef.current = next as State;
+    setState(next as State);
+  };
+
   const undo = useCallback(() => {
-    const prev = past.current[past.current.length - 1];
-    if (!prev) return show("Nothing to undo", false);
-    past.current = past.current.slice(0, -1);
-    future.current = [stateRef.current, ...future.current];
+    const at = past.current.map((e) => e.scope).lastIndexOf(scopeRef.current);
+    if (at < 0) return show("Nothing to undo on this page", false);
+    const e = past.current[at];
+    past.current = past.current.filter((_, k) => k !== at);
+    future.current = [e, ...future.current];
     lastKey.current = null;
     setHistoryTick((n) => n + 1);
-    setState(prev);
-    show("Change undone", false);
+    restore(e.after, e.before);
+    show(`Undone: ${e.message}`, false);
   }, [show]);
 
   const redo = useCallback(() => {
-    const next = future.current[0];
-    if (!next) return show("Nothing to redo", false);
-    future.current = future.current.slice(1);
-    past.current = [...past.current, stateRef.current];
+    const at = future.current.findIndex((e) => e.scope === scopeRef.current);
+    if (at < 0) return show("Nothing to redo on this page", false);
+    const e = future.current[at];
+    future.current = future.current.filter((_, k) => k !== at);
+    past.current = [...past.current, e];
     lastKey.current = null;
     setHistoryTick((n) => n + 1);
-    setState(next);
-    show("Change redone", false);
+    restore(e.before, e.after);
+    show(`Redone: ${e.message}`, false);
   }, [show]);
 
   // Ctrl+Z / Cmd+Z undo and Ctrl+Shift+Z / Ctrl+Y redo, except while typing,
@@ -231,8 +263,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         remove,
         undo,
         redo,
-        canUndo: past.current.length > 0,
-        canRedo: future.current.length > 0,
+        canUndo: past.current.some((e) => e.scope === scope),
+        canRedo: future.current.some((e) => e.scope === scope),
+        undoLabel: [...past.current].reverse().find((e) => e.scope === scope)?.message ?? "",
+        redoLabel: future.current.find((e) => e.scope === scope)?.message ?? "",
         updateTraining,
         updateSlide,
         reset,

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { cloneElement, useEffect, useId, useRef, useState } from "react";
 import { Icon, type IconName } from "./Icon";
 
 const base =
@@ -355,5 +355,24 @@ export function ShowMore({
         </button>
       )}
     </div>
+  );
+}
+
+// A small tooltip shown on hover and on keyboard focus (the native title
+// attribute doesn't show on focus). The text is also the control's description.
+export function Tip({ text, children }: { text: string; children: React.ReactElement<{ "aria-describedby"?: string }> }) {
+  const id = useId();
+  if (!text) return children;
+  return (
+    <span className="group relative inline-flex">
+      {cloneElement(children, { "aria-describedby": id })}
+      <span
+        id={id}
+        role="tooltip"
+        className="pointer-events-none absolute left-1/2 top-full z-40 mt-2 w-max max-w-64 -translate-x-1/2 rounded-md bg-ink px-2.5 py-1.5 text-sm text-white opacity-0 shadow-md transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+      >
+        {text}
+      </span>
+    </span>
   );
 }
