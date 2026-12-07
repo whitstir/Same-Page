@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
-import { btn } from "@/components/ui";
+import { btn, Modal } from "@/components/ui";
 import { Icon } from "@/components/Icon";
 import { HowAnswersAreUsed } from "@/components/HowAnswersAreUsed";
 
 export default function DonePage() {
   const { managerProfile: m, team } = useStore();
   const first = m.name.split(" ")[0];
+  const [explaining, setExplaining] = useState(false);
 
   // Only the contact methods the manager ticked "Show on survey" for.
   const showEmail = m.show.email && !!m.email;
@@ -29,6 +30,10 @@ export default function DonePage() {
           Your summary is in. {first} will see it combined with your teammates&apos; after the survey closes on{" "}
           {team.surveyCloses.replace(",", " at")}, never on its own.
         </p>
+        <button type="button" onClick={() => setExplaining(true)} className="flex min-h-11 items-center gap-1.5 text-base font-medium text-brand underline underline-offset-[3px]">
+          <Icon name="lock" size={16} />
+          How your answers reach {first}
+        </button>
         <div className="mt-2 flex flex-wrap justify-center gap-2">
           <Link href="/home/" className={btn.primary}>
             Back to home
@@ -41,13 +46,6 @@ export default function DonePage() {
           </button>
         </div>
       </div>
-
-      <section aria-labelledby="where-heading" className="flex flex-col gap-3">
-        <h2 id="where-heading" className="text-h3 font-medium">
-          Where your answers go
-        </h2>
-        <HowAnswersAreUsed manager={first} />
-      </section>
 
       {(showEmail || contacts.length > 0) && (
         <section aria-labelledby="talk-heading" className="flex flex-col gap-3 rounded-2xl bg-canvas p-5 shadow-[0_1px_3px_rgba(60,64,67,0.25),0_1px_8px_rgba(60,64,67,0.12)]">
@@ -80,6 +78,13 @@ export default function DonePage() {
           </ul>
         </section>
       )}
+
+      <Modal open={explaining} onClose={() => setExplaining(false)} title={`How your answers reach ${first}`} wide>
+        <HowAnswersAreUsed manager={first} />
+        <button type="button" className={`${btn.primary} self-end`} onClick={() => setExplaining(false)}>
+          Got it
+        </button>
+      </Modal>
     </div>
   );
 }

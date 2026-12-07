@@ -88,9 +88,11 @@ The survey is **daily**. Questions 4 and 5 are **weekly**: they appear only on e
 
 Raw answers are sent to the AI on submit, then discarded. The app saves only the structured AI analysis and the numeric ratings.
 
+**Where your answers go** is shown in full at the top of the survey, before the first question: a three-step explainer (your words become a short AI summary and aren't saved, your summary is combined with teammates' once 3 or more respond, the manager sees only the team view). People skipped it when it sat behind a link, which led to misconceptions about how their answers are handled. (7 Dec)
+
 ### 5.2 After submitting
 - A short AI-written summary of *their own* response ("Here's what we heard from you"), shown only to them.
-- A clear privacy note: what the manager sees (aggregated, anonymized summaries) and what they don't (names, raw responses). Wording must match what the system actually does (§7).
+- A short privacy reminder: a "How your answers reach [manager]" link that opens the same three-step explainer as a popup. It is kept to one line so the contact box below stands out. Wording must match what the system actually does (§7). (7 Dec)
 - A **"Need to talk with a manager?"** button. It opens an email to the manager by default. In team settings, the manager can switch it to another channel: phone number (call or text), a Slack link, or another link or contact. This intentionally steps outside anonymity and must say so clearly.
 
 ### 5.3 Trainings

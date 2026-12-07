@@ -18,7 +18,6 @@ export default function SurveyPage() {
   const { survey, goals, submittedThisWeek, update, managerProfile, team } = store;
   const ai = useAI();
   const [reviewing, setReviewing] = useState(false);
-  const [explaining, setExplaining] = useState(false);
   const [busy, setBusy] = useState<"review" | "submit" | null>(null);
   const [error, setError] = useState("");
   // Every goal and value needs a rating; after a submit with gaps, the
@@ -141,13 +140,18 @@ export default function SurveyPage() {
         <p className="text-base text-muted">About 3 minutes.</p>
       </div>
 
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-brand-wash px-4 py-3 text-base text-brand-ink">
-        <Icon name="lock" size={18} />
-        Anonymous.
-        <button type="button" onClick={() => setExplaining(true)} className="min-h-11 font-medium text-brand underline underline-offset-[3px]">
-          How your answers reach {manager}
-        </button>
-      </p>
+      <section aria-labelledby="where-heading" className="flex flex-col gap-3">
+        <div>
+          <h2 id="where-heading" className="text-h3 font-medium">
+            Where your answers go
+          </h2>
+          <p className="flex items-center gap-1.5 text-base text-muted">
+            <Icon name="lock" size={16} />
+            Anonymous. Please read this before you start.
+          </p>
+        </div>
+        <HowAnswersAreUsed manager={manager} />
+      </section>
 
       <section aria-labelledby="s-week" className="flex flex-col gap-5">
         <h2 id="s-week" className="text-h2 font-medium">
@@ -200,13 +204,6 @@ export default function SurveyPage() {
         </div>
         {busy && <AiWait label="Summarizing your answers…" seconds={10} />}
       </div>
-
-      <Modal open={explaining} onClose={() => setExplaining(false)} title={`How your answers reach ${manager}`} wide>
-        <HowAnswersAreUsed manager={manager} />
-        <button type="button" className={`${btn.primary} self-end`} onClick={() => setExplaining(false)}>
-          Got it
-        </button>
-      </Modal>
 
       <Modal open={reviewing} onClose={() => setReviewing(false)} title="Review before you send" wide>
         <div className="flex flex-col gap-2">
