@@ -90,7 +90,7 @@ export default function Overview() {
             )}
             <span className="text-base text-muted">
               {lowest && <>{lowest.history[lowest.history.length - 1].toFixed(1)} of 5 · </>}
-              <Link href="/manager/goals/">See Team Ratings</Link>
+              <Link href="/manager/goals/">See Team Goals</Link>
             </span>
           </div>
         </div>
