@@ -1,8 +1,8 @@
 import { Icon } from "./Icon";
 
-// Where survey answers go. Shown from the survey's "How your answers reach…"
-// link, in the review step, and on the thank-you page, so the wording is the
-// same everywhere.
+// Where survey answers go. Shown in full at the top of the survey, in the
+// review step, and behind the thank-you page's "How your answers reach…"
+// link, so the wording is the same everywhere.
 export function HowAnswersAreUsed({ manager }: { manager: string }) {
   const steps = [
     {
