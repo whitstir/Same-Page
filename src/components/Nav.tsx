@@ -11,7 +11,7 @@ type NavLink = { href: string; label: string; icon: IconName };
 const managerLinks: NavLink[] = [
   { href: "/manager/", label: "Overview", icon: "home" },
   { href: "/manager/training/new/", label: "Trainings", icon: "slides" },
-  { href: "/manager/goals/", label: "Team Ratings", icon: "chart" },
+  { href: "/manager/goals/", label: "Team Goals", icon: "chart" },
   { href: "/manager/members/", label: "Members", icon: "users" },
 ];
 

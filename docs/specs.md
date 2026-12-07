@@ -54,7 +54,7 @@ A web app that helps teams resolve conflict and make progress on team goals. Tea
 - **Team management**: invite members by email or link, remove members.
 - **Create training** entry point (§4.2).
 - **Past trainings**: list with status (draft, published, completed), completion rates, re-open or duplicate.
-- **Team growth**: a chart per goal or core value showing the team's average weekly rating over time (shown only when at least 3 members rated that week), plus a short AI-written note on what changed and which trainings happened around then.
+- **Team Goals** tab (called "Growth", then "Team Ratings", in earlier prototypes): a chart per goal or core value showing the team's average weekly rating over time (shown only when at least 3 members rated that week), plus a short AI-written note on what changed and which trainings happened around then.
 
 ### 4.2 Training creation (wizard, not chat)
 1. **Topic**: AI suggests 3 to 5 topics ranked by what the survey data says the team needs most, each with a one-line "why" drawn from the anonymous summary. The manager can pick one, edit one, or write their own.

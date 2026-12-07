@@ -24,7 +24,7 @@ export default function TeamGoalsPage() {
   return (
     <>
       <PageHeader
-        title="Team Ratings"
+        title="Team Goals"
         actions={
           <>
             {/* Undo and redo only cover edits made on this page. */}
