@@ -322,3 +322,42 @@ export function formatWeek(startIso: string) {
   if (start.getMonth() !== end.getMonth()) return `${md(start)} – ${md(end)}, ${y(end)}`;
   return `${md(start)} – ${end.getDate()}, ${y(end)}`;
 }
+
+// Where "now" falls in the team's weekly survey window. The window is stored
+// as "Monday, 9 AM" style strings (see surveyOpenOptions), and may wrap past
+// Sunday (e.g. opens Friday, closes Thursday).
+const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const WEEK_MIN = 7 * 24 * 60;
+
+function weekMinute(label: string) {
+  const m = label.match(/^(\w+),\s*(\d{1,2})(?::(\d{2}))?\s*(AM|PM)$/i);
+  if (!m) return 0;
+  const day = Math.max(0, DAYS.indexOf(m[1]));
+  const hour = (Number(m[2]) % 12) + (m[4].toUpperCase() === "PM" ? 12 : 0);
+  return day * 24 * 60 + hour * 60 + Number(m[3] ?? 0);
+}
+
+export type SurveyWindow = { open: boolean; nextOpen: Date; closes: Date };
+
+export function surveyWindow(team: Pick<TeamSetup, "surveyOpens" | "surveyCloses">, now = new Date()): SurveyWindow {
+  const nowMin = ((now.getDay() + 6) % 7) * 24 * 60 + now.getHours() * 60 + now.getMinutes();
+  const openMin = weekMinute(team.surveyOpens);
+  const closeMin = weekMinute(team.surveyCloses);
+  const open = openMin <= closeMin ? nowMin >= openMin && nowMin < closeMin : nowMin >= openMin || nowMin < closeMin;
+  const at = (target: number) => {
+    // Next time the week reaches `target`; an open window's opening is a week away.
+    const ahead = (target - nowMin + WEEK_MIN) % WEEK_MIN || WEEK_MIN;
+    const d = new Date(now);
+    d.setSeconds(0, 0);
+    d.setMinutes(d.getMinutes() + ahead);
+    return d;
+  };
+  return { open, nextOpen: at(openMin), closes: at(closeMin) };
+}
+
+// "Mon, Dec 14 at 9 AM"
+export function formatDateTime(d: Date) {
+  const date = d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: d.getMinutes() ? "2-digit" : undefined });
+  return `${date} at ${time}`;
+}

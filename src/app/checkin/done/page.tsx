@@ -30,8 +30,8 @@ export default function DonePage() {
           {team.surveyCloses.replace(",", " at")}, never on its own.
         </p>
         <div className="mt-2 flex flex-wrap justify-center gap-2">
-          <Link href="/trainings/" className={btn.primary}>
-            View past trainings
+          <Link href="/home/" className={btn.primary}>
+            Back to home
           </Link>
           <Link href="/profile/" className={btn.secondary}>
             Update profile
