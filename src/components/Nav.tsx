@@ -16,8 +16,7 @@ const managerLinks: NavLink[] = [
 ];
 
 const memberLinks: NavLink[] = [
-  { href: "/checkin/", label: "Weekly survey", icon: "checkCircle" },
-  { href: "/trainings/", label: "Past trainings", icon: "slides" },
+  { href: "/home/", label: "Home", icon: "home" },
 ];
 
 function norm(pathname: string) {
@@ -27,7 +26,7 @@ function norm(pathname: string) {
 function isActive(pathname: string, href: string) {
   const p = norm(pathname);
   if (href === "/manager/") return p === "/manager/";
-  if (href === "/checkin/") return p.startsWith("/checkin/");
+  if (href === "/home/") return p === "/home/" || p.startsWith("/checkin/");
   if (href === "/manager/training/new/") return p.startsWith("/manager/training/");
   return p.startsWith(href);
 }
@@ -56,7 +55,7 @@ export function TopNav() {
       <header className="sticky top-0 z-30 bg-nav text-nav-text shadow-[0_1px_3px_rgba(0,0,0,0.2)]">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4 sm:px-6">
           <Link
-            href={role === "member" ? "/checkin/" : role === "manager" ? "/manager/" : "/"}
+            href={role === "member" ? "/home/" : role === "manager" ? "/manager/" : "/"}
             className="flex min-h-11 items-center gap-2.5 text-nav-text no-underline hover:text-nav-text"
           >
             <Mark onDark />
@@ -83,7 +82,8 @@ export function TopNav() {
           <div className="ml-auto flex items-center gap-3">{role && <UserMenu role={role} onProfile={onProfile} />}</div>
         </div>
       </header>
-      {links.length > 0 && (
+      {/* The bottom tab bar is only worth showing with more than one place to go. */}
+      {links.length > 1 && (
         <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex h-[4.5rem] border-t border-line bg-canvas md:hidden">
           {links.map((l) => {
             const on = !onProfile && isActive(pathname, l.href);
@@ -167,7 +167,7 @@ function UserMenu({ role, onProfile }: { role: "manager" | "member"; onProfile: 
             <Icon name="users" size={20} className="text-muted" />
             Profile
           </Link>
-          <Link role="menuitem" href={role === "manager" ? "/checkin/" : "/manager/"} onClick={() => setOpen(false)} className={item}>
+          <Link role="menuitem" href={role === "manager" ? "/home/" : "/manager/"} onClick={() => setOpen(false)} className={item}>
             <Icon name="chevronRight" size={20} className="text-muted" />
             Switch to {role === "manager" ? "member" : "manager"} view
           </Link>
@@ -178,7 +178,7 @@ function UserMenu({ role, onProfile }: { role: "manager" | "member"; onProfile: 
             onClick={() => {
               reset();
               setOpen(false);
-              router.push(role === "manager" ? "/manager/" : "/checkin/");
+              router.push(role === "manager" ? "/manager/" : "/home/");
             }}
             className={item}
           >

@@ -4,7 +4,7 @@ import { Mark } from "@/components/Nav";
 
 const options: { href: string; title: string; detail: string; icon: IconName }[] = [
   {
-    href: "/checkin/",
+    href: "/home/",
     title: "Team member",
     detail: "Weekly survey and past team trainings",
     icon: "checkCircle",

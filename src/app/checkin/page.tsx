@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { emptySurvey, useStore, type Survey } from "@/lib/store";
 import { aiErrorMessage, AiCancelled, useAI, type CheckInAnalysis } from "@/lib/ai";
-import { currentWeekStart, formatWeek, type Goal } from "@/lib/data";
-import { btn, ButtonLink, inputCls, Modal } from "@/components/ui";
+import { currentWeekStart, formatWeek, surveyWindow, type Goal } from "@/lib/data";
+import { btn, inputCls, Modal } from "@/components/ui";
 import { Icon } from "@/components/Icon";
 import { AiWait } from "@/components/AiWait";
 import { HowAnswersAreUsed } from "@/components/HowAnswersAreUsed";
@@ -28,6 +28,13 @@ export default function SurveyPage() {
   // survey isn't sent to the AI twice.
   const [analysis, setAnalysis] = useState<{ key: string; result: CheckInAnalysis } | null>(null);
   const manager = managerProfile.name.split(" ")[0];
+  const [locked, setLocked] = useState(true);
+  const justSubmitted = useRef(false); // heading to the thank-you page, not Home
+  useEffect(() => {
+    if (justSubmitted.current) return;
+    if (submittedThisWeek || !surveyWindow(team).open) router.replace("/home/");
+    else setLocked(false);
+  }, [submittedThisWeek, team, router]);
 
   const set = (patch: Partial<Survey>) => update((s) => ({ ...s, survey: { ...s.survey, ...patch } }));
   const rate = (id: string, n: number) => {
@@ -90,6 +97,7 @@ export default function SurveyPage() {
       setReviewing(false);
       return;
     }
+    justSubmitted.current = true;
     update((s) => ({
       ...s,
       survey: emptySurvey,
@@ -102,18 +110,9 @@ export default function SurveyPage() {
     router.push("/checkin/done/");
   };
 
-  if (submittedThisWeek) {
-    return (
-      <div className="mx-auto flex min-h-[calc(100vh-160px)] max-w-md flex-col items-center justify-center gap-3 px-4 text-center">
-        <Icon name="checkCircle" size={44} className="text-brand" />
-        <h1 className="text-h2 font-medium">You&apos;ve completed this week&apos;s survey</h1>
-        <p className="text-base text-muted">The next one opens {team.surveyOpens.replace(",", " at")}.</p>
-        <ButtonLink href="/trainings/" variant="secondary" className="mt-2">
-          View past trainings
-        </ButtonLink>
-      </div>
-    );
-  }
+  // The survey is reached from Home; once it's done or the window has
+  // closed, Home shows where things stand instead.
+  if (locked) return null;
 
   // Progress counts the required parts only: the two written questions and every rating.
   const ratingIds = [...activeGoals, ...otherTeamGoals].map((g) => g.id);
