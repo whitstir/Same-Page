@@ -75,12 +75,17 @@ function GoalSection({ kind }: { kind: Kind }) {
 
   const save = (id: string | null, v: { title: string; description: string; kind: Kind }) => {
     if (id === null) {
-      edit(`${w.one[0].toUpperCase() + w.one.slice(1)} added`, (s) => ({
-        ...s,
-        goals: [...s.goals, { id: `g${Date.now()}`, history: [], ...v }],
-      }));
+      edit(
+        `${w.one[0].toUpperCase() + w.one.slice(1)} added`,
+        (s) => ({
+          ...s,
+          goals: [...s.goals, { id: `g${Date.now()}`, history: [], ...v }],
+        }),
+        undefined,
+        `New ${w.one} "${v.title}" undone`,
+      );
     } else {
-      edit(`"${v.title}" saved`, (s) => ({ ...s, goals: s.goals.map((g) => (g.id === id ? { ...g, ...v } : g)) }));
+      edit(`"${v.title}" saved`, (s) => ({ ...s, goals: s.goals.map((g) => (g.id === id ? { ...g, ...v } : g)) }), undefined, `Change to "${v.title}" undone`);
     }
     setEditing(null);
   };

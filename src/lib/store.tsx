@@ -75,8 +75,9 @@ type Store = State & {
   /** Change state without recording undo history (navigation flags, survey drafts). */
   update: (fn: (s: State) => State) => void;
   /** An undoable change. Calls with the same `key` close together share one undo step.
-   * `undone` is what undoing it says, when "Undone: <message>" would read wrong
-   * (e.g. "Invite canceled" rather than "Undone: Invite sent"). */
+   * Undoing says "<thing> undone", the thing being the message without its
+   * last word ("AI rules saved" → "AI rules undone"). `undone` replaces that
+   * when it would read wrong (e.g. "Invite canceled …" for "Invite sent"). */
   edit: (message: string, fn: (s: State) => State, key?: string, undone?: string) => void;
   /** A permanent delete: applies the change and clears undo history. */
   remove: (message: string, fn: (s: State) => State) => void;
@@ -193,7 +194,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     lastKey.current = null;
     setHistoryTick((n) => n + 1);
     restore(e.after, e.before);
-    show(e.undone ?? `Undone: ${e.message}`, false);
+    show(e.undone ?? `${e.message.replace(/ (saved|added|created|changed|updated|sent)$/, "")} undone`, false);
   }, [show]);
 
   const redo = useCallback(() => {

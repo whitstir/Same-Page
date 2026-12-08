@@ -21,6 +21,7 @@ export default function ManagerProfilePage() {
         "Profile saved",
         (s) => ({ ...s, managerProfile: { ...s.managerProfile, ...d, phone: phoneProblem(d.phone) ? s.managerProfile.phone : d.phone } }),
         "manager-profile",
+        "Profile change undone",
       ),
   );
   const { reset } = auto;
@@ -108,8 +109,8 @@ function TeamsPanel() {
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [deleting, setDeleting] = useState<Team | null>(null);
-  const setTeams = (msg: string, fn: (t: Team[]) => Team[]) =>
-    edit(msg, (s) => ({ ...s, managerProfile: { ...s.managerProfile, teams: fn(s.managerProfile.teams) } }));
+  const setTeams = (msg: string, undone: string, fn: (t: Team[]) => Team[]) =>
+    edit(msg, (s) => ({ ...s, managerProfile: { ...s.managerProfile, teams: fn(s.managerProfile.teams) } }), undefined, undone);
 
   return (
     <Panel
@@ -130,7 +131,7 @@ function TeamsPanel() {
           onSubmit={(e) => {
             e.preventDefault();
             if (!name.trim()) return;
-            setTeams(`${name.trim()} created`, (t) => [...t, { id: `t${Date.now()}`, name: name.trim(), role: "Manager" }]);
+            setTeams(`${name.trim()} created`, `New team ${name.trim()} undone`, (t) => [...t, { id: `t${Date.now()}`, name: name.trim(), role: "Manager" }]);
             setName("");
             setAdding(false);
           }}
@@ -158,7 +159,7 @@ function TeamsPanel() {
               id={`role-${t.id}`}
               value={t.role}
               onChange={(e) =>
-                setTeams(`Role on ${t.name} changed`, (ts) => ts.map((x) => (x.id === t.id ? { ...x, role: e.target.value as Team["role"] } : x)))
+                setTeams(`Role on ${t.name} changed`, `Role change on ${t.name} undone`, (ts) => ts.map((x) => (x.id === t.id ? { ...x, role: e.target.value as Team["role"] } : x)))
               }
               className={inputCls + " w-auto"}
             >

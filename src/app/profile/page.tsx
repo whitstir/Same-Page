@@ -15,7 +15,7 @@ export default function MemberProfilePage() {
   const router = useRouter();
   const auto = useAutosave<Info>({ name: p.name, email: p.email, phone: p.phone }, (d) =>
     // A phone number that isn't valid isn't saved; the last good one stays.
-    edit("Profile saved", (s) => ({ ...s, memberProfile: { ...s.memberProfile, ...d, phone: phoneProblem(d.phone) ? s.memberProfile.phone : d.phone } }), "member-profile"),
+    edit("Profile saved", (s) => ({ ...s, memberProfile: { ...s.memberProfile, ...d, phone: phoneProblem(d.phone) ? s.memberProfile.phone : d.phone } }), "member-profile", "Profile change undone"),
   );
   const { reset } = auto;
   // An invalid phone number stays in the box (with its error) after the save.
