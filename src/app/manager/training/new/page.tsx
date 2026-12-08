@@ -1,17 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useId, useState, type ReactNode } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useStore } from "@/lib/store";
-import { contentOptions, suggestSubtopics, topicSuggestions, videoLimit, videosAsked, weeklySummaries, type ContentId } from "@/lib/data";
+import { contentOptions, formatDate, suggestSubtopics, topicSuggestions, videoLimit, videosAsked, weeklySummaries, type ContentId, type TrainingSetup } from "@/lib/data";
 import { activeRules, aiErrorMessage, toDeckSlide, useAI } from "@/lib/ai";
 import { chooseDesign, describeDesign, type Design } from "@/lib/design";
 import { buildDeck } from "@/lib/deck";
 import { putDeck, summarize } from "@/lib/deckStore";
 import { PptxDoc } from "@/lib/pptxDoc";
 import { contrastProblems, motifIds, motifs, paletteKeys, resolveTheme, themeList, themes, type CustomDesign, type MotifId, type PaletteKey, type ThemeId } from "@/lib/themes";
-import { btn, inputCls, MinutesInput, PageBody, PageHeader, Panel } from "@/components/ui";
+import { btn, inputCls, MinutesInput, Modal, PageBody, PageHeader, Panel } from "@/components/ui";
+import { CreationProgress } from "@/components/CreationProgress";
+import { Tour, type TourStop } from "@/components/Tour";
+import { useLeaveIntercept } from "@/components/autosave";
 import { Icon } from "@/components/Icon";
 import { useFlip } from "@/lib/useFlip";
 import { AiWait, Spinner } from "@/components/AiWait";
@@ -33,17 +36,58 @@ const steps = [
   { label: "Generate", hint: "Review and create" },
 ];
 
-export default function NewTraining() {
+const TOUR_SEEN = "samepage-wizard-tour-seen";
+const BANNER_HIDDEN = "samepage-wizard-tour-banner-hidden";
+// Shown on the first visit. Stops whose target isn't on the page are skipped.
+const tourStops: TourStop[] = [
+  {
+    target: "progress",
+    text: "Making a training takes four stages: you design it, the AI writes the slides, you revise them, then you pick a date. This bar shows where you are.",
+  },
+  {
+    target: "need",
+    text: "The AI has already read your team's latest anonymous summary, so there's no need to check Overview first. Here's what it says the team needs most.",
+  },
+  { target: "topics", text: "These topics are ranked by that need and your Team Goals ratings. Pick one, edit it, or write your own." },
+  {
+    target: "steps",
+    text: "On each step the AI suggests and you decide: length, slide contents, the outline and any instructions. Nothing is written until you hit Generate.",
+  },
+  { target: "save-draft", text: "Need to step away? Save as draft and pick up where you left off from the Trainings tab." },
+];
+
+export default function NewTrainingPage() {
+  return (
+    <Suspense fallback={<p className="p-8 text-muted">Loading…</p>}>
+      <WhenLoaded />
+    </Suspense>
+  );
+}
+
+// A saved draft is read from the browser's storage, so wait for it before
+// filling in the wizard.
+function WhenLoaded() {
+  const { loaded } = useStore();
+  const draft = useSearchParams().get("draft");
+  if (!loaded && draft) return <p className="p-8 text-muted">Loading…</p>;
+  return <NewTraining />;
+}
+
+function NewTraining() {
   const router = useRouter();
-  const { update, goals, team, weekSummary } = useStore();
+  const draftParam = useSearchParams().get("draft");
+  const { update, goals, team, weekSummary, setups } = useStore();
+  // A saved draft to pick up from, if the page was opened from the Trainings tab.
+  const [draftId, setDraftId] = useState<string | null>(draftParam);
+  const restored = draftParam ? setups.find((x) => x.id === draftParam) ?? null : null;
   // This week's summary once enough people have answered, else last week's.
   const teamSummary = weekSummary ?? weeklySummaries[0];
   const rules = activeRules(team.rules);
-  const [topicAsk, setTopicAsk] = useState(""); // "Suggest topics about…"
+  const [topicAsk, setTopicAsk] = useState(restored?.topicAsk ?? ""); // "Suggest topics about…"
   const [outlineAsk, setOutlineAsk] = useState(""); // "Change the outline…"
-  const [instructions, setInstructions] = useState("");
-  const [useSurvey, setUseSurvey] = useState(true);
-  const [allowCustom, setAllowCustom] = useState(true); // "Let the AI create a new theme"
+  const [instructions, setInstructions] = useState(restored?.instructions ?? "");
+  const [useSurvey, setUseSurvey] = useState(restored?.useSurvey ?? true);
+  const [allowCustom, setAllowCustom] = useState(restored?.allowCustom ?? true); // "Let the AI create a new theme"
   const [design, setDesign] = useState<Design | null>(null); // null: the team's default theme
   const [designFor, setDesignFor] = useState<string | null>(null); // instructions + toggle the design was picked for
   const [designState, setDesignState] = useState<"idle" | "loading" | "failed">("idle");
@@ -52,26 +96,26 @@ export default function NewTraining() {
   const [rulesOpen, setRulesOpen] = useState(false); // AI rules dialog, so editing them keeps your place here
   const [designLog, setDesignLog] = useState<string[]>([]);
   const [aiDesign, setAiDesign] = useState<Design | null>(null); // the AI's latest custom design, kept pickable on Review
-  const [videoCount, setVideoCount] = useState<number | null>(null); // set on Review; null: from contents and instructions
+  const [videoCount, setVideoCount] = useState<number | null>(restored?.videoCount ?? null); // set on Review; null: from contents and instructions
   const [topicBusy, setTopicBusy] = useState(false);
   const [topicError, setTopicError] = useState("");
   const ai = useAI();
-  const [step, setStep] = useState(0);
-  const [picked, setPicked] = useState(0); // index into topics, or -1 for custom
-  const [topics, setTopics] = useState<{ title: string; why: string }[]>([]);
-  const [topicsState, setTopicsState] = useState<"loading" | "ready" | "failed">("loading");
+  const [step, setStep] = useState(restored?.step ?? 0);
+  const [picked, setPicked] = useState(restored?.picked ?? 0); // index into topics, or -1 for custom
+  const [topics, setTopics] = useState<{ title: string; why: string }[]>(restored?.topics ?? []);
+  const [topicsState, setTopicsState] = useState<"loading" | "ready" | "failed">(restored?.topics.length ? "ready" : "loading");
   const [topicsError, setTopicsError] = useState("");
   const [editing, setEditing] = useState<number | null>(null);
-  const [custom, setCustom] = useState("");
-  const [minutes, setMinutes] = useState(10);
-  const [contents, setContents] = useState<ContentId[]>(["intro", "idea", "discussion", "scenario", "video", "wrap-up"]);
+  const [custom, setCustom] = useState(restored?.custom ?? "");
+  const [minutes, setMinutes] = useState(restored?.minutes ?? 10);
+  const [contents, setContents] = useState<ContentId[]>(restored?.contents ?? ["intro", "idea", "discussion", "scenario", "video", "wrap-up"]);
   // Subtopics keep their own undo history. Typing in one field counts as one step.
-  const [hist, setHist] = useState<{ past: Sub[][]; present: Sub[] | null; future: Sub[][]; last: string | null }>({
+  const [hist, setHist] = useState<{ past: Sub[][]; present: Sub[] | null; future: Sub[][]; last: string | null }>(() => ({
     past: [],
-    present: null,
+    present: restored?.subtopics ? withIds(restored.subtopics) : null,
     future: [],
     last: null,
-  });
+  }));
   const subs = hist.present;
   const resetSubs = (v: Sub[] | null) => setHist({ past: [], present: v, future: [], last: null });
   const changeSubs = (fn: (cur: Sub[]) => Sub[], key: string | null = null) =>
@@ -85,7 +129,7 @@ export default function NewTraining() {
     setHist((h) => (h.past.length ? { past: h.past.slice(0, -1), present: h.past[h.past.length - 1], future: [h.present ?? [], ...h.future], last: null } : h));
   const redo = () =>
     setHist((h) => (h.future.length ? { past: [...h.past, h.present ?? []], present: h.future[0], future: h.future.slice(1), last: null } : h));
-  const [subsFor, setSubsFor] = useState(""); // topic + length the subtopics were planned for
+  const [subsFor, setSubsFor] = useState(restored?.subsFor ?? ""); // topic + length the subtopics were planned for
   const [subsLoading, setSubsLoading] = useState(false);
   const [subsError, setSubsError] = useState("");
   const [generating, setGenerating] = useState(false);
@@ -130,9 +174,70 @@ export default function NewTraining() {
   };
 
   useEffect(() => {
-    loadTopics();
+    if (!restored?.topics.length) loadTopics();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Save as draft: everything chosen so far, so the wizard opens here again.
+  const setup = (): Omit<TrainingSetup, "id" | "savedAt"> => ({
+    step,
+    topics,
+    picked,
+    custom,
+    topicAsk,
+    minutes,
+    contents,
+    subtopics: subs,
+    subsFor,
+    instructions,
+    useSurvey,
+    allowCustom,
+    videoCount,
+  });
+  // The saved version, to tell whether anything changed since.
+  const snapshot = JSON.stringify({ ...setup(), subtopics: subs?.map(({ title, minutes }) => ({ title, minutes })) ?? null });
+  const [savedSnap, setSavedSnap] = useState<string | null>(null);
+  const [savedAt, setSavedAt] = useState<string | null>(restored?.savedAt ?? null);
+  useEffect(() => {
+    // A restored draft starts out saved, once its state has settled.
+    if (restored && savedSnap === null) setSavedSnap(snapshot);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Worth keeping once the manager has done more than look at the suggestions.
+  const started = step > 0 || picked !== 0 || custom.trim() !== "" || topicAsk.trim() !== "";
+  const unsaved = started && snapshot !== savedSnap && !generating && !uploading;
+
+  const saveDraft = () => {
+    const id = draftId ?? `d${Date.now()}`;
+    const at = new Date().toISOString();
+    const entry: TrainingSetup = { id, savedAt: at, ...setup() };
+    update((st) => ({ ...st, setups: [entry, ...st.setups.filter((x) => x.id !== id)] }));
+    setDraftId(id);
+    setSavedSnap(snapshot);
+    setSavedAt(at);
+    // Keep the draft's address, so a refresh opens it again.
+    if (!draftId) router.replace(`/manager/training/new/?draft=${id}`, { scroll: false });
+  };
+  // Once slides exist, the training itself is the draft.
+  const dropDraft = () => {
+    if (draftId) update((st) => ({ ...st, setups: st.setups.filter((x) => x.id !== draftId) }));
+  };
+  const leave = useLeaveIntercept(unsaved);
+
+  const [touring, setTouring] = useState(false);
+  const [bannerHidden, setBannerHidden] = useState(true);
+  useEffect(() => setBannerHidden(!!localStorage.getItem(BANNER_HIDDEN)), []);
+  // The tour starts by itself the first time a manager starts a training,
+  // once the suggested topics are on the page (and any passcode is entered).
+  const topicsShown = topicsState !== "loading";
+  useEffect(() => {
+    if (topicsShown && step === 0 && !restored && !localStorage.getItem(TOUR_SEEN)) setTouring(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [topicsShown]);
+  const endTour = () => {
+    localStorage.setItem(TOUR_SEEN, "1");
+    setTouring(false);
+  };
 
   const planSubtopics = async (request = "") => {
     const key = `${topic}|${minutes}`;
@@ -277,6 +382,7 @@ export default function NewTraining() {
           ...s.trainings,
         ],
       }));
+      dropDraft();
       router.push(`/manager/training/edit/?id=${id}`);
     } catch (e) {
       setGenError(aiErrorMessage(e));
@@ -313,6 +419,7 @@ export default function NewTraining() {
           ...s.trainings,
         ],
       }));
+      dropDraft();
       router.push(`/manager/training/edit/?id=${id}`);
     } catch (e) {
       setUploadError(e instanceof Error && /zip|central directory|end of data/i.test(e.message) ? "That file isn't a .pptx PowerPoint file." : aiErrorMessage(e));
@@ -403,10 +510,41 @@ export default function NewTraining() {
 
   return (
     <>
-      <PageHeader title="New training" meta="Discussion slides for your team" back={{ href: "/manager/", label: "Overview" }} />
+      <CreationProgress at={step === 5 ? 1 : 0} />
+      <PageHeader
+        title={restored || draftId ? "Draft training" : "New training"}
+        meta={savedAt ? `Draft saved ${formatSaved(savedAt)}` : "Discussion slides for your team"}
+        back={{ href: "/manager/trainings/", label: "Trainings" }}
+      />
+      <div className="mx-auto mt-3 max-w-6xl px-4 sm:px-6">
+        {bannerHidden ? (
+          <button type="button" className="inline-flex min-h-9 items-center gap-1.5 text-sm font-medium text-brand underline underline-offset-[3px]" onClick={() => setTouring(true)}>
+            How the AI helps
+          </button>
+        ) : (
+          <div className="flex items-center gap-3 rounded-xl bg-[#fef7e0] px-4 py-2 text-sm text-[#5c3c00]">
+            <span className="flex-1">First time making a training? See how the AI helps in under a minute.</span>
+            <button type="button" className="inline-flex min-h-9 items-center rounded-full bg-[#5c3c00] px-4 font-medium text-white hover:bg-[#3f2900]" onClick={() => setTouring(true)}>
+              Show me how
+            </button>
+            <button
+              type="button"
+              aria-label="Hide the tour banner"
+              title="Hide"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full hover:bg-[#f6e7b8]"
+              onClick={() => {
+                localStorage.setItem(BANNER_HIDDEN, "1");
+                setBannerHidden(true);
+              }}
+            >
+              <Icon name="close" size={16} />
+            </button>
+          </div>
+        )}
+      </div>
       <PageBody>
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[240px_minmax(0,1fr)]">
-          <nav aria-label="Steps" className="lg:sticky lg:top-20">
+          <nav aria-label="Steps" data-tour="steps" className="lg:sticky lg:top-20">
             <ol className="flex gap-1 overflow-x-auto rounded-md border border-line bg-surface p-1 lg:flex-col lg:gap-0 lg:p-0">
               {steps.map((s, i) => {
                 const state = i === step ? "current" : i < step ? "done" : "todo";
@@ -474,7 +612,29 @@ export default function NewTraining() {
                 </p>
               )}
               {step === 0 && (
-                <fieldset className="flex flex-col divide-y divide-line rounded-md border border-line">
+                <div data-tour="need" className="mb-4 flex flex-col gap-1 rounded-md bg-brand-wash px-4 py-3">
+                  <p className="flex items-center gap-2 text-sm font-medium text-brand-ink">
+                    <Icon name="sparkle" size={16} />
+                    {weekSummary ? "What the team needs this week" : "What the team needed last week"}
+                  </p>
+                  <p className="text-base">{teamSummary.topNeed[0].toUpperCase() + teamSummary.topNeed.slice(1)}</p>
+                  {teamSummary.friction.length > 0 && (
+                    <details className="group">
+                      <summary className="inline-flex min-h-9 cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-brand">
+                        <Icon name="chevronRight" size={16} className="transition-transform group-open:rotate-90" />
+                        Friction and issues from the summary
+                      </summary>
+                      <ul className="mt-1 flex list-disc flex-col gap-1 pl-5 text-sm text-muted">
+                        {[...teamSummary.friction, ...teamSummary.issues].map((x) => (
+                          <li key={x}>{x}</li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                </div>
+              )}
+              {step === 0 && (
+                <fieldset data-tour="topics" className="flex flex-col divide-y divide-line rounded-md border border-line">
                   <legend className="sr-only">Topics</legend>
                   {topics.map((t, i) => (
                     <div key={i} className={"flex items-start gap-3 px-4 py-3.5 " + (picked === i ? "bg-brand-wash" : "")}>
@@ -924,7 +1084,7 @@ export default function NewTraining() {
 
             <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-subtle px-5 py-3">
               {step === 0 ? (
-                <Link href="/manager/" className={btn.secondary}>
+                <Link href="/manager/trainings/" className={btn.secondary}>
                   Cancel
                 </Link>
               ) : (
@@ -932,6 +1092,17 @@ export default function NewTraining() {
                   Back
                 </button>
               )}
+              <span className="ml-auto flex flex-wrap items-center gap-2">
+              <button type="button" data-tour="save-draft" className={btn.ghost} disabled={generating || (!unsaved && !!savedSnap)} onClick={saveDraft}>
+                {!unsaved && savedSnap ? (
+                  <>
+                    <Icon name="check" size={16} />
+                    Draft saved
+                  </>
+                ) : (
+                  "Save as draft"
+                )}
+              </button>
               {step < 5 ? (
                 <button
                   type="button"
@@ -947,13 +1118,53 @@ export default function NewTraining() {
                   {generating ? "Generating slides…" : "Generate slides"}
                 </button>
               )}
+              </span>
             </footer>
           </Panel>
         </div>
       </PageBody>
       <AiRulesDialog open={rulesOpen} onClose={() => setRulesOpen(false)} />
+      <Tour stops={tourStops} open={touring} onClose={endTour} />
+      <Modal open={!!leave.target} onClose={leave.stay} title="Save this training as a draft?">
+        <p className="text-base text-muted">
+          You haven&apos;t generated slides yet. Save it as a draft and you can pick up on this step from the Trainings tab.
+        </p>
+        <div className="flex flex-wrap justify-end gap-2">
+          <button
+            type="button"
+            className={btn.ghost}
+            onClick={() => {
+              dropDraft();
+              leave.go();
+            }}
+          >
+            {draftId ? "Delete draft" : "Discard"}
+          </button>
+          <button type="button" className={btn.secondary} onClick={leave.stay}>
+            Stay on page
+          </button>
+          <button
+            type="button"
+            className={btn.primary}
+            autoFocus
+            onClick={() => {
+              saveDraft();
+              leave.go();
+            }}
+          >
+            Save as draft
+          </button>
+        </div>
+      </Modal>
     </>
   );
+}
+
+function formatSaved(iso: string) {
+  const d = new Date(iso);
+  const today = new Date().toDateString() === d.toDateString();
+  const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return today ? `at ${time}` : `${formatDate(iso.slice(0, 10))} at ${time}`;
 }
 
 // The Design row on Review: what the AI picked (or the team default), with

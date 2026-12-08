@@ -23,6 +23,7 @@ import { SlideRender } from "@/components/SlideRender";
 import { DragHandle, moved, SortableAnnouncer, useSortable } from "@/components/Sortable";
 import { TrainingSteps } from "@/components/TrainingSteps";
 import { Tour, type TourStop } from "@/components/Tour";
+import { CreationProgress } from "@/components/CreationProgress";
 import { AiWait, Spinner } from "@/components/AiWait";
 
 const TOUR_SEEN = "samepage-editor-tour-seen";
@@ -205,7 +206,7 @@ function Editor() {
     return (
       <div className="mx-auto max-w-xl px-4 py-12">
         <p>That training wasn&apos;t found.</p>
-        <Link href="/manager/">Back to overview</Link>
+        <Link href="/manager/trainings/">Back to Trainings</Link>
       </div>
     );
   }
@@ -597,7 +598,14 @@ function Editor() {
   const pending = chat.filter((c) => c.proposal && !c.resolved && !isOutdated(c.proposal)).length;
   return (
     <>
-      <PageHeader title={t.topic} titleAside={`${count} slides · about ${total} min`} back={{ href: "/manager/", label: "Overview" }} meta={<TrainingSteps t={t} />} />
+      {/* A new training stays on the creation bar until its discussion is scheduled. */}
+      {t.status === "draft" && <CreationProgress at={scheduling ? 3 : 2} />}
+      <PageHeader
+        title={t.topic}
+        titleAside={`${count} slides · about ${total} min`}
+        back={{ href: "/manager/trainings/", label: "Trainings" }}
+        meta={t.status === "draft" ? undefined : <TrainingSteps t={t} />}
+      />
 
       {/* The tour, set apart from the deck's options. */}
       <div className="mx-auto mt-3 max-w-[1440px] px-4 sm:px-6">
@@ -1127,7 +1135,7 @@ function Editor() {
           setScheduling(false);
           await flush();
           updateTraining(t.id, (x) => ({ ...x, discussionDate: date, status: date ? "published" : "draft" }));
-          router.push("/manager/");
+          router.push("/manager/trainings/");
         }}
       />
 

@@ -57,9 +57,10 @@ export function useAutosave<T>(initial: T, save: (draft: T) => void, delay = 900
   return { draft, change, saving, flush, reset };
 }
 
-// Asks before leaving the page while a change is still saving: on reload or
-// tab close (browser prompt), and on in-app links (our own dialog).
-export function LeaveGuard({ when, onSaveNow }: { when: boolean; onSaveNow: () => void }) {
+// Catches leaving the page while `when` is true: reload or tab close get the
+// browser's prompt, and in-app links are held in `target` for the page's own
+// dialog. `go` continues to the held link; `stay` drops it.
+export function useLeaveIntercept(when: boolean) {
   const router = useRouter();
   const [target, setTarget] = useState<string | null>(null);
 
@@ -87,21 +88,31 @@ export function LeaveGuard({ when, onSaveNow }: { when: boolean; onSaveNow: () =
     };
   }, [when]);
 
-  const go = (save: boolean) => {
+  const go = () => {
     const t = target;
     setTarget(null);
-    if (save) onSaveNow();
     if (t) router.push(t.replace(process.env.NEXT_PUBLIC_BASE_PATH ?? "", "") || "/");
   };
 
+  return { target, go, stay: () => setTarget(null) };
+}
+
+// Asks before leaving the page while a change is still saving.
+export function LeaveGuard({ when, onSaveNow }: { when: boolean; onSaveNow: () => void }) {
+  const leave = useLeaveIntercept(when);
+  const go = (save: boolean) => {
+    if (save) onSaveNow();
+    leave.go();
+  };
+
   return (
-    <Modal open={!!target} onClose={() => setTarget(null)} title="Your last change is still saving">
+    <Modal open={!!leave.target} onClose={leave.stay} title="Your last change is still saving">
       <p className="text-base text-muted">Leave now and it may not be saved. You can save it first, or stay on this page.</p>
       <div className="flex flex-wrap justify-end gap-2">
         <button type="button" className={btn.ghost} onClick={() => go(false)}>
           Leave without saving
         </button>
-        <button type="button" className={btn.secondary} onClick={() => setTarget(null)} autoFocus>
+        <button type="button" className={btn.secondary} onClick={leave.stay} autoFocus>
           Stay on page
         </button>
         <button type="button" className={btn.primary} onClick={() => go(true)}>

@@ -27,6 +27,7 @@ import {
   type TeamSetup,
   type TeamSummary,
   type Training,
+  type TrainingSetup,
 } from "./data";
 import type { CheckInAnalysis } from "./ai";
 
@@ -43,6 +44,8 @@ export type State = {
   goals: Goal[];
   members: Member[];
   trainings: Training[];
+  // New trainings saved as drafts before their slides were generated.
+  setups: TrainingSetup[];
   team: TeamSetup;
   managerProfile: ManagerProfile;
   memberProfile: MemberProfile;
@@ -61,6 +64,7 @@ const initialState: State = {
   goals: initialGoals,
   members: initialMembers,
   trainings: initialTrainings,
+  setups: [],
   team: initialTeamSetup,
   managerProfile: initialManagerProfile,
   memberProfile: initialMemberProfile,
@@ -97,6 +101,8 @@ type Store = State & {
   updateTraining: (id: string, fn: (t: Training) => Training) => void;
   updateSlide: (trainingId: string, index: number, patch: Partial<Slide>) => void;
   reset: () => void;
+  /** True once the saved state has been read from localStorage. */
+  loaded: boolean;
 };
 
 const Ctx = createContext<Store | null>(null);
@@ -280,6 +286,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         updateTraining,
         updateSlide,
         reset,
+        loaded,
       }}
     >
       {children}

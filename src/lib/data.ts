@@ -52,6 +52,30 @@ export type Training = {
   notice?: string; // shown once in the editor after generating, e.g. a missing video
 };
 
+// A new training saved partway through the wizard, before any slides exist
+// ("Save as draft"). Opening it again restores the wizard where it was left.
+export type TrainingSetup = {
+  id: string;
+  savedAt: string; // ISO time
+  step: number; // wizard step, 0..5
+  topics: { title: string; why: string }[];
+  picked: number; // index into topics, or -1 for custom
+  custom: string;
+  topicAsk: string;
+  minutes: number;
+  contents: ContentId[];
+  subtopics: { id: string; title: string; minutes: number }[] | null;
+  subsFor: string;
+  instructions: string;
+  useSurvey: boolean;
+  allowCustom: boolean;
+  videoCount: number | null;
+};
+
+export function setupTopic(s: TrainingSetup) {
+  return (s.picked === -1 ? s.custom.trim() : s.topics[s.picked]?.title) || "Untitled training";
+}
+
 // Rules the AI follows for every training unless the manager's instructions
 // for one training say otherwise. Edited in Team settings.
 export type AiRule = { id: string; text: string; on: boolean; builtIn: boolean };
