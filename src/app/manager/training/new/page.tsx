@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
-import { contentOptions, suggestSubtopics, teamSummary, topicSuggestions, videoLimit, videosAsked, type ContentId } from "@/lib/data";
+import { contentOptions, suggestSubtopics, topicSuggestions, videoLimit, videosAsked, weeklySummaries, type ContentId } from "@/lib/data";
 import { activeRules, aiErrorMessage, toDeckSlide, useAI } from "@/lib/ai";
 import { chooseDesign, describeDesign, type Design } from "@/lib/design";
 import { buildDeck } from "@/lib/deck";
@@ -35,7 +35,9 @@ const steps = [
 
 export default function NewTraining() {
   const router = useRouter();
-  const { update, goals, team } = useStore();
+  const { update, goals, team, weekSummary } = useStore();
+  // This week's summary once enough people have answered, else last week's.
+  const teamSummary = weekSummary ?? weeklySummaries[0];
   const rules = activeRules(team.rules);
   const [topicAsk, setTopicAsk] = useState(""); // "Suggest topics about…"
   const [outlineAsk, setOutlineAsk] = useState(""); // "Change the outline…"

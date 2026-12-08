@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { emptySurvey, useStore, type Survey } from "@/lib/store";
 import { aiErrorMessage, AiCancelled, useAI, type CheckInAnalysis } from "@/lib/ai";
-import { currentWeekStart, formatWeek, otherTeam, surveyWindow, type Goal } from "@/lib/data";
+import { currentWeekStart, formatWeek, otherTeam, rollUpWeek, surveyWindow, teammateResponses, type Goal } from "@/lib/data";
 import { btn, inputCls, Modal } from "@/components/ui";
 import { Icon } from "@/components/Icon";
 import { AiWait } from "@/components/AiWait";
@@ -98,13 +98,20 @@ export default function SurveyPage() {
       return;
     }
     justSubmitted.current = true;
-    update((s) => ({
-      ...s,
-      survey: emptySurvey,
-      mySurveys: [{ date: new Date().toISOString().slice(0, 10), analysis: result }, ...s.mySurveys].slice(0, 30),
-      submittedThisWeek: true,
-      responsesThisWeek: Math.min(s.members.length, s.responsesThisWeek + 1),
-    }));
+    update((s) => {
+      // The demo user's response is the last one needed this week: together
+      // with the teammates' it makes this week's team summary and ratings.
+      const week = rollUpWeek([{ ...result, ratings: s.survey.ratings }, ...teammateResponses], s.goals);
+      return {
+        ...s,
+        survey: emptySurvey,
+        mySurveys: [{ date: new Date().toISOString().slice(0, 10), analysis: result }, ...s.mySurveys].slice(0, 30),
+        submittedThisWeek: true,
+        responsesThisWeek: Math.min(s.members.length, s.responsesThisWeek + 1),
+        weekSummary: week.summary,
+        goals: week.goals,
+      };
+    });
     setAnalysis(null);
     setReviewing(false);
     router.push("/checkin/done/");

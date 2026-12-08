@@ -4,6 +4,7 @@
 // steps call Claude through src/lib/ai.tsx; the templates below are only
 // used as a fallback when the AI can't be reached.
 
+import type { CheckInAnalysis } from "./ai";
 import type { DeckSlide } from "./deck";
 import type { CustomDesign, ThemeId, TransitionId } from "./themes";
 
@@ -71,18 +72,23 @@ export const defaultRules: AiRule[] = [
 // answer the IT help line, the walk-in desk and the ticket queue. The story
 // across the semester: tickets got lost between shifts until the handoff
 // training (Nov 4), and finals week is now wearing down everyone's patience.
+//
+// The team has 3 members and the manager sees a week's summary once 3 have
+// responded. Two teammates have already answered this week; the demo user's
+// survey is the third, so submitting it builds this week's summary and adds
+// this week's point to each goal's ratings (see rollUpWeek).
 
 export const weekLabels = ["Oct 19", "Oct 26", "Nov 2", "Nov 9", "Nov 16", "Nov 23", "Nov 30", "Dec 7"];
 
 export const initialGoals: Goal[] = [
   // Midterm rush in late October, back on track, then finals week hits.
-  { id: "g1", kind: "goal", title: "First reply within 4 hours", description: "Every ticket gets a first reply within 4 working hours", history: [3.6, 3.1, 3.0, 3.4, 3.6, 3.7, 3.5, 3.1] },
+  { id: "g1", kind: "goal", title: "First reply within 4 hours", description: "Every ticket gets a first reply within 4 working hours", history: [3.6, 3.1, 3.0, 3.4, 3.6, 3.7, 3.5] },
   // Climbs after the handoff training on Nov 4.
-  { id: "g2", kind: "goal", title: "No ticket lost at shift change", description: "Every open ticket has a handoff note before your shift ends", history: [2.4, 2.3, 2.6, 3.3, 3.6, 3.8, 3.9, 4.0] },
+  { id: "g2", kind: "goal", title: "No ticket lost at shift change", description: "Every open ticket has a handoff note before your shift ends", history: [2.4, 2.3, 2.6, 3.3, 3.6, 3.8, 3.9] },
   // Slides as finals get closer: the reason for the training this week.
-  { id: "g3", kind: "core value", title: "Patient with every caller", description: "No question is too basic, even at 4:55 on a Friday", history: [4.1, 4.0, 3.9, 4.0, 3.8, 3.6, 3.3, 2.9] },
+  { id: "g3", kind: "core value", title: "Patient with every caller", description: "No question is too basic, even at 4:55 on a Friday", history: [4.1, 4.0, 3.9, 4.0, 3.8, 3.6, 3.3] },
   // Low all semester: the next training topic waiting to happen.
-  { id: "g4", kind: "core value", title: "Ask before you guess", description: "Check with a teammate before trying a fix you're not sure of", history: [2.8, 2.9, 2.8, 2.9, 2.7, 2.6, 2.9, 2.9] },
+  { id: "g4", kind: "core value", title: "Ask before you guess", description: "Check with a teammate before trying a fix you're not sure of", history: [2.8, 2.9, 2.8, 2.9, 2.7, 2.6, 2.9] },
 ];
 
 // Sam's other team. Members rate its goals in the same weekly survey.
@@ -157,30 +163,77 @@ export const initialMembers: Member[] = [
   { id: "m1", name: "Marcus Chen", status: "joined" },
   { id: "m2", name: "Aaliyah Brooks", status: "joined" },
   { id: "m3", name: "Sam Ortiz", status: "joined" },
-  { id: "m4", name: "Devon Patel", status: "joined" },
-  { id: "m5", name: "Hana Sato", status: "joined" },
-  { id: "m6", name: "Luis Ramirez", status: "joined" },
-  { id: "m7", name: "Grace Okafor", status: "joined" },
-  { id: "m8", name: "t.nguyen@example.edu", status: "invite pending" },
 ];
 
-export const teamSummary = {
-  wins: [
-    "Every open ticket had a handoff note, even over Thanksgiving break",
-    "The new laptop loaner checklist made the walk-in line move faster",
-  ],
-  friction: [
-    "The walk-in line doubled with finals, and students arrive panicking about lost files",
-    "Calls about the Canvas outage on Thursday got short, rushed answers",
-  ],
-  issues: ["Two people said they're picking up extra finals shifts and running on empty"],
-  topNeed: "staying calm and patient with stressed students",
-};
+export type TeamSummary = { wins: string[]; friction: string[]; issues: string[]; topNeed: string };
 
-// Demo history of past weekly summaries, newest first. The first is this week's.
-// `week` is the Monday the survey week starts (ISO date).
-export const weeklySummaries = [
-  { week: "2026-12-07", ...teamSummary },
+/** One member's response as it's kept: the AI's summary of it plus their ratings (goal id -> 1..5). */
+export type WeekResponse = Pick<CheckInAnalysis, "wins" | "friction" | "issues" | "trainingNeeds"> & { ratings: Record<string, number> };
+
+// The two teammates who already answered this week's survey.
+export const teammateResponses: WeekResponse[] = [
+  {
+    wins: ["Handoff notes are a habit now; nothing got lost over break"],
+    friction: ["The walk-in line doubled once finals started"],
+    issues: ["Picking up extra finals shifts and running on empty"],
+    trainingNeeds: ["Pacing ourselves through finals shifts"],
+    ratings: { g1: 3, g2: 4, g3: 3, g4: 3 },
+  },
+  {
+    wins: ["The laptop loaner checklist sped up walk-ins"],
+    friction: ["Calls about the Canvas outage got short, rushed answers"],
+    issues: [],
+    trainingNeeds: ["Staying patient with stressed students"],
+    ratings: { g1: 3, g2: 4, g3: 3, g4: 3 },
+  },
+];
+
+// Fewest ratings a goal needs in a week before its average is shown.
+const MIN_RATINGS = 3;
+
+function unique(lists: string[][], max: number) {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const s of lists.flat()) {
+    const k = s.trim().toLowerCase();
+    if (k && !seen.has(k)) {
+      seen.add(k);
+      out.push(s.trim());
+    }
+  }
+  return out.slice(0, max);
+}
+
+// "Staying patient" -> "staying patient", but "VPN setup" stays as is.
+const lowerFirst = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
+
+/**
+ * This week's team summary and goal ratings from everyone's responses,
+ * newest (the demo user's) first so their points lead each list. Each
+ * goal's history gets this week's average when enough people rated it.
+ */
+export function rollUpWeek(responses: WeekResponse[], goals: Goal[]): { summary: TeamSummary; goals: Goal[] } {
+  const need = responses.flatMap((r) => r.trainingNeeds).find((s) => s.trim());
+  const summary: TeamSummary = {
+    wins: unique(responses.map((r) => r.wins), 4),
+    friction: unique(responses.map((r) => r.friction), 4),
+    issues: unique(responses.map((r) => r.issues), 3),
+    topNeed: need ? lowerFirst(need.trim()) : "nothing stood out this week",
+  };
+  const rated = goals.map((g) => {
+    if (g.archived) return g;
+    const scores = responses.map((r) => r.ratings[g.id]).filter((v): v is number => typeof v === "number");
+    if (scores.length < MIN_RATINGS) return g;
+    const avg = Math.round((scores.reduce((x, y) => x + y, 0) / scores.length) * 10) / 10;
+    return { ...g, history: [...g.history, avg] };
+  });
+  return { summary, goals: rated };
+}
+
+// Past weekly summaries, newest first. This week's is made when the demo
+// user's survey comes in (rollUpWeek). `week` is the Monday the survey week
+// starts (ISO date).
+export const weeklySummaries: (TeamSummary & { week: string })[] = [
   {
     week: "2026-11-30",
     wins: ["Fresh handoff notes made the first Monday back easy to pick up"],
