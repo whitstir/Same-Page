@@ -905,7 +905,6 @@ function Editor() {
           </div>
           {panel === "edit" && (
             <div id="panel-edit" role="tabpanel" aria-labelledby="tab-edit" className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
-              <p className="text-sm text-muted">Slide {i + 1}. Changes save as you type.</p>
               {doc &&
                 boxes.map((b, k) => {
                   const role = b.name.startsWith("sp:") ? b.name.slice(3).split("@")[0] : "";
@@ -974,7 +973,6 @@ function Editor() {
                 <Icon name="send" size={16} />
               </button>
             </div>
-            <p className="text-xs text-muted">The AI can change wording and design (layout, colors, fonts and shapes) and add YouTube videos.</p>
           </form>
           {pending > 1 && (
             <div className="border-b border-line px-4 py-2">
