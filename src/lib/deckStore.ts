@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { buildDeck, planFromSlides } from "./deck";
 import { PptxDoc } from "./pptxDoc";
-import type { Slide, Training } from "./data";
+import { sampleDecks, type Slide, type Training } from "./data";
 import type { ThemeId } from "./themes";
 
 const DB = "samepage-decks";
@@ -34,14 +34,16 @@ async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBReq
 export const getDeck = (id: string) => tx<Uint8Array | undefined>("readonly", (s) => s.get(id));
 export const putDeck = (id: string, bytes: Uint8Array) => tx("readwrite", (s) => s.put(bytes, id));
 export const deleteDeck = (id: string) => tx("readwrite", (s) => s.delete(id));
+/** Every stored deck (Reset demo data). */
+export const clearDecks = () => tx("readwrite", (s) => s.clear());
 
-/** The stored deck, or (for sample trainings) one built from their slides the first time. */
+/** The stored deck, or (for demo trainings) one built from their deck plan the first time. */
 export async function loadDeck(t: Training, teamTheme: ThemeId): Promise<Uint8Array> {
   const saved = await getDeck(t.id);
   if (saved) return saved;
   const { resolveTheme } = await import("./themes");
   const theme = resolveTheme(t.theme ?? teamTheme, t.design);
-  const bytes = await buildDeck(planFromSlides(t.slides, t.topic), theme, t.transition && t.transition !== "original" ? t.transition : theme.transition, t.topic);
+  const bytes = await buildDeck(sampleDecks[t.id] ?? planFromSlides(t.slides, t.topic), theme, t.transition && t.transition !== "original" ? t.transition : theme.transition, t.topic);
   await putDeck(t.id, bytes);
   return bytes;
 }

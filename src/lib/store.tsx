@@ -66,7 +66,7 @@ const initialState: State = {
   mySurveys: [],
 };
 
-const KEY = "samepage-prototype-v2";
+const KEY = "samepage-prototype-v3"; // v3: Tech Help Desk demo data
 const MAX_HISTORY = 50;
 
 type Toast = { id: number; message: string; undo: boolean };
@@ -253,6 +253,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     future.current = [];
     setHistoryTick((n) => n + 1);
     setState(initialState);
+    // Edited or uploaded slide files go too, so the demo decks are built fresh.
+    import("./deckStore").then((m) => m.clearDecks()).catch(() => {});
   }, []);
 
   void historyTick; // re-render when history changes so canUndo/canRedo stay current

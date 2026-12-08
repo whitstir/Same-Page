@@ -4,13 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { emptySurvey, useStore, type Survey } from "@/lib/store";
 import { aiErrorMessage, AiCancelled, useAI, type CheckInAnalysis } from "@/lib/ai";
-import { currentWeekStart, formatWeek, surveyWindow, type Goal } from "@/lib/data";
+import { currentWeekStart, formatWeek, otherTeam, surveyWindow, type Goal } from "@/lib/data";
 import { btn, inputCls, Modal } from "@/components/ui";
 import { Icon } from "@/components/Icon";
 import { AiWait } from "@/components/AiWait";
 import { HowAnswersAreUsed } from "@/components/HowAnswersAreUsed";
 
-const otherTeamGoals: Goal[] = [{ id: "ls1", kind: "goal", title: "Hit the Feb 1 date", description: "", history: [] }];
+const otherTeamGoals = otherTeam.goals;
 
 export default function SurveyPage() {
   const store = useStore();
@@ -170,7 +170,7 @@ export default function SurveyPage() {
           <p className="text-base text-muted">Open each team and rate every one from 1 to 5. 1 = terrible, 5 = fantastic.</p>
         </div>
         <TeamRatings name={team.name} goals={activeGoals} ratings={survey.ratings} onRate={rate} showMissing={showMissing} />
-        <TeamRatings name="Launch squad" goals={otherTeamGoals} ratings={survey.ratings} onRate={rate} showMissing={showMissing} />
+        <TeamRatings name={otherTeam.name} goals={otherTeamGoals} ratings={survey.ratings} onRate={rate} showMissing={showMissing} />
       </section>
 
       <section aria-label="Anything else">
