@@ -523,17 +523,30 @@ export default function NewTraining() {
 
               {step === 1 && (
                 <div className="flex max-w-md flex-col gap-4">
-                  <label className="flex flex-col gap-3 text-sm">
-                    <span className="flex items-baseline justify-between">
-                      <span className="font-medium">Discussion length</span>
-                      <span className="text-h2 font-semibold">{minutes} min</span>
+                  <div className="flex flex-col gap-3 text-sm">
+                    <span className="flex items-center justify-between gap-3">
+                      <label htmlFor="length-minutes" className="font-medium">
+                        Discussion length
+                      </label>
+                      {/* Any whole number of minutes; the slider covers the usual range. */}
+                      <span className="flex items-center gap-1.5 text-h2 font-semibold">
+                        <MinutesInput
+                          id="length-minutes"
+                          value={minutes}
+                          max={60}
+                          onChange={(n) => { setMinutes(n); resetSubs(null); }}
+                          className="min-h-11 w-16 rounded-md border border-line-strong px-2 text-center"
+                        />
+                        min
+                      </span>
                     </span>
                     <input
                       type="range"
+                      aria-label="Discussion length in minutes"
                       min={5}
                       max={30}
-                      step={5}
-                      value={minutes}
+                      step={1}
+                      value={Math.min(30, Math.max(5, minutes))}
                       onChange={(e) => { setMinutes(Number(e.target.value)); resetSubs(null); }}
                       className="w-full accent-brand"
                     />
@@ -541,7 +554,7 @@ export default function NewTraining() {
                       <span>5 min</span>
                       <span>30 min</span>
                     </span>
-                  </label>
+                  </div>
                   <div className="flex items-center justify-between border-t border-line pt-4 text-sm">
                     <span className="text-muted">Format</span>
                     <span className="font-medium">Discussion slides (.pptx)</span>
