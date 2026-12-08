@@ -6,7 +6,7 @@
 // pictures, fonts) is lost, including in decks the manager uploads.
 
 import Link from "next/link";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useStore } from "@/lib/store";
 import type { Slide } from "@/lib/data";
@@ -1536,16 +1536,16 @@ function VideoLinkField({ current, busy, onEmbed }: { current: string; busy: boo
   );
 }
 
-const slideTemplates: { label: string; detail: string; plan: DeckSlide }[] = [
-  { label: "Title and bullets", detail: "A heading with a few points", plan: { layout: "bullets", kind: "idea", title: "New slide", bullets: ["First point", "Second point"], notes: "", minutes: 2 } },
+const slideTemplates: { label: string; plan: DeckSlide }[] = [
+  { label: "Title and bullets", plan: { layout: "bullets", kind: "idea", title: "New slide", bullets: ["First point", "Second point"], notes: "", minutes: 2 } },
   {
     label: "Two columns",
-    detail: "Compare two sides",
+   
     plan: { layout: "cols", kind: "idea", title: "Compare", left: { heading: "Before", bullets: ["A point"] }, right: { heading: "After", bullets: ["A point"] }, notes: "", minutes: 2 },
   },
-  { label: "Big statement", detail: "One idea, large and centered", plan: { layout: "statement", kind: "idea", title: "One idea to remember", notes: "", minutes: 1 } },
-  { label: "Discussion question", detail: "A question for the team", plan: { layout: "question", kind: "discussion", title: "What would you do here?", kicker: "Talk it over", notes: "", minutes: 3 } },
-  { label: "Video", detail: "A YouTube video to watch together", plan: { layout: "video", kind: "video", title: "Watch and discuss", slotHint: "Paste a YouTube link in Edit slide.", notes: "", minutes: 3 } },
+  { label: "Big statement", plan: { layout: "statement", kind: "idea", title: "One idea to remember", notes: "", minutes: 1 } },
+  { label: "Discussion question", plan: { layout: "question", kind: "discussion", title: "What would you do here?", kicker: "Talk it over", notes: "", minutes: 3 } },
+  { label: "Video", plan: { layout: "video", kind: "video", title: "Watch and discuss", slotHint: "Paste a YouTube link in Edit slide.", notes: "", minutes: 3 } },
 ];
 
 // The + button: add a slide from a template (or a copy of this one) after the current slide.
@@ -1578,7 +1578,7 @@ function AddSlideMenu({
       document.removeEventListener("keydown", esc);
     };
   }, [open, onOpenChange]);
-  const item = "flex w-full flex-col items-start rounded-md px-3 py-2 text-left hover:bg-subtle";
+  const tile = "flex flex-col items-center gap-1 rounded-md p-1.5 text-center hover:bg-subtle";
   return (
     <div ref={box} className="relative">
       <button
@@ -1594,21 +1594,89 @@ function AddSlideMenu({
         {busy ? <Spinner size={16} /> : <Icon name="plus" size={16} />}
       </button>
       {open && (
-        <div id="add-slide-menu" className="absolute right-0 top-full z-20 mt-1 flex w-64 lg:left-0 lg:right-auto flex-col rounded-xl border border-line bg-field p-1.5 shadow-[0_6px_20px_rgba(60,64,67,0.25)]">
-          <span className="px-3 pb-1 pt-1.5 text-xs font-semibold uppercase tracking-wide text-muted">Add after this slide</span>
-          {slideTemplates.map((tpl) => (
-            <button key={tpl.label} type="button" className={item} onClick={() => onPick(tpl.plan)}>
-              <span className="text-sm font-medium">{tpl.label}</span>
-              <span className="text-xs text-muted">{tpl.detail}</span>
+        <div id="add-slide-menu" className="absolute right-0 top-full z-20 mt-1 w-72 rounded-xl border border-line bg-field p-2 shadow-[0_6px_20px_rgba(60,64,67,0.25)] lg:left-0 lg:right-auto">
+          <span className="block px-1 pb-2 text-xs font-semibold uppercase tracking-wide text-muted">Add after this slide</span>
+          <div className="grid grid-cols-2 gap-1.5">
+            {slideTemplates.map((tpl) => (
+              <button key={tpl.label} type="button" className={tile} onClick={() => onPick(tpl.plan)}>
+                <LayoutThumb layout={tpl.plan.layout} />
+                <span className="text-xs font-medium">{tpl.label}</span>
+              </button>
+            ))}
+            <button type="button" className={tile} onClick={onDuplicate}>
+              <LayoutThumb layout="copy" />
+              <span className="text-xs font-medium">Copy of this slide</span>
             </button>
-          ))}
-          <span className="my-1 border-t border-line" />
-          <button type="button" className={item} onClick={onDuplicate}>
-            <span className="text-sm font-medium">Copy of this slide</span>
-            <span className="text-xs text-muted">Same layout and text</span>
-          </button>
+          </div>
         </div>
       )}
     </div>
+  );
+}
+
+// A tiny wireframe of a slide layout, like PowerPoint's layout gallery.
+function LayoutThumb({ layout }: { layout: DeckSlide["layout"] | "copy" }) {
+  const bar = (x: number, y: number, w: number, h = 3, strong = false) => <rect x={x} y={y} width={w} height={h} rx={1} className={strong ? "fill-ink/70" : "fill-ink/25"} />;
+  const parts: Record<string, ReactNode> = {
+    bullets: (
+      <>
+        {bar(8, 8, 44, 5, true)}
+        {[19, 26, 33].map((y) => (
+          <g key={y}>
+            <circle cx={10} cy={y + 1.5} r={1.5} className="fill-ink/40" />
+            {bar(14, y, y === 33 ? 30 : 46)}
+          </g>
+        ))}
+      </>
+    ),
+    cols: (
+      <>
+        {bar(8, 7, 40, 5, true)}
+        <rect x={8} y={16} width={30} height={22} rx={2} className="fill-brand-soft" />
+        <rect x={42} y={16} width={30} height={22} rx={2} className="fill-brand-soft" />
+        {bar(11, 20, 18, 3, true)}
+        {bar(45, 20, 18, 3, true)}
+        {bar(11, 27, 22)}
+        {bar(45, 27, 22)}
+      </>
+    ),
+    statement: (
+      <>
+        <rect x={34} y={14} width={12} height={2} className="fill-accent" />
+        {bar(16, 20, 48, 5, true)}
+        {bar(24, 28, 32, 5, true)}
+      </>
+    ),
+    question: (
+      <>
+        {bar(8, 12, 16, 2)}
+        {bar(8, 17, 40, 5, true)}
+        {bar(8, 25, 28, 5, true)}
+        <text x={58} y={38} fontSize={30} fontWeight={700} className="fill-accent/40">
+          ?
+        </text>
+      </>
+    ),
+    video: (
+      <>
+        {bar(8, 6, 36, 5, true)}
+        <rect x={8} y={14} width={44} height={25} rx={2} className="fill-ink/70" />
+        <path d="M27 21.5v10l8-5z" className="fill-white" />
+      </>
+    ),
+    copy: (
+      <>
+        <rect x={18} y={6} width={50} height={28} rx={2} className="fill-canvas stroke-ink/40" strokeWidth={1} />
+        <rect x={12} y={12} width={50} height={28} rx={2} className="fill-canvas stroke-ink/60" strokeWidth={1} />
+        {bar(16, 17, 28, 4, true)}
+        {bar(16, 25, 38)}
+        {bar(16, 31, 30)}
+      </>
+    ),
+  };
+  return (
+    <svg viewBox="0 0 80 45" aria-hidden="true" className={"w-full rounded " + (layout === "copy" ? "" : "border border-line-strong bg-canvas")}>
+      {parts[layout]}
+    </svg>
   );
 }
