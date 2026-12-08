@@ -86,7 +86,7 @@ function Viewer({
       <div className="flex flex-wrap items-center justify-between gap-2">
       <label className="flex min-h-11 cursor-pointer items-center gap-2 text-base">
         <input type="checkbox" className="h-5 w-5 accent-[#0842a0]" checked={showNotes} onChange={(e) => setShowNotes(e.target.checked)} />
-        Show notes
+        Show speaker notes
       </label>
       <button type="button" className={btn.secondary} onClick={() => downloadTraining(t, team.theme)}>
         <Icon name="download" size={18} />
