@@ -14,6 +14,7 @@ import { btn, inputCls, MinutesInput, PageBody, PageHeader, Panel } from "@/comp
 import { Icon } from "@/components/Icon";
 import { useFlip } from "@/lib/useFlip";
 import { AiWait } from "@/components/AiWait";
+import { AiRulesDialog } from "@/components/AiRules";
 import { DragHandle, moved, SortableAnnouncer, useSortable } from "@/components/Sortable";
 
 type Sub = { id: string; title: string; minutes: number };
@@ -45,6 +46,7 @@ export default function NewTraining() {
   const [designState, setDesignState] = useState<"idle" | "loading" | "failed">("idle");
   const [designError, setDesignError] = useState("");
   // Earlier design requests and what came of them, sent with each new one.
+  const [rulesOpen, setRulesOpen] = useState(false); // AI rules dialog, so editing them keeps your place here
   const [designLog, setDesignLog] = useState<string[]>([]);
   const [aiDesign, setAiDesign] = useState<Design | null>(null); // the AI's latest custom design, kept pickable on Review
   const [videoCount, setVideoCount] = useState<number | null>(null); // set on Review; null: from contents and instructions
@@ -640,9 +642,10 @@ export default function NewTraining() {
                   <div className="rounded-xl bg-surface p-4">
                     <h3 className="mb-2 flex flex-wrap items-center justify-between gap-2 text-base font-medium">
                       Your team&apos;s AI rules
-                      <Link href="/manager/goals/?settings=1" className="text-sm font-medium">
-                        Edit in Team settings
-                      </Link>
+                      <button type="button" className={btn.ghost} onClick={() => setRulesOpen(true)}>
+                        <Icon name="edit" size={16} />
+                        Edit rules
+                      </button>
                     </h3>
                     {rules.length ? (
                       <ul className="flex list-disc flex-col gap-1 pl-5 text-sm text-muted">
@@ -858,6 +861,7 @@ export default function NewTraining() {
           </Panel>
         </div>
       </PageBody>
+      <AiRulesDialog open={rulesOpen} onClose={() => setRulesOpen(false)} />
     </>
   );
 }
