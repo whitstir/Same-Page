@@ -446,7 +446,7 @@ export default function NewTraining() {
           </nav>
 
           <Panel
-            title={["Choose a topic", "Set the length", "Choose slide contents", "Plan the subtopics", "Instructions for the AI", "Review and generate"][step]}
+            title={["Choose a topic or upload your own slides", "Set the length", "Choose slide contents", "Plan the subtopics", "Instructions for the AI", "Review and generate"][step]}
             subtitle={
               [
                 "Ranked by what this week's team summary shows the team needs most",
@@ -635,10 +635,6 @@ export default function NewTraining() {
                       <span>30 min</span>
                     </span>
                   </div>
-                  <div className="flex items-center justify-between border-t border-line pt-4 text-sm">
-                    <span className="text-muted">Format</span>
-                    <span className="font-medium">Discussion slides (.pptx)</span>
-                  </div>
                 </div>
               )}
 
@@ -774,7 +770,6 @@ export default function NewTraining() {
                   >
                     {minutes} min
                   </ReviewRow>
-                  <ReviewRow label="Format">Discussion slides (.pptx)</ReviewRow>
                   <ReviewRow
                     label="Slide contents"
                     editor={
