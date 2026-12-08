@@ -1,14 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
-import { contentOptions, suggestSubtopics, teamSummary, topicSuggestions, type ContentId } from "@/lib/data";
+import { contentOptions, suggestSubtopics, teamSummary, topicSuggestions, videoLimit, videosAsked, type ContentId } from "@/lib/data";
 import { activeRules, aiErrorMessage, toDeckSlide, useAI } from "@/lib/ai";
+import { chooseDesign, describeDesign, type Design } from "@/lib/design";
 import { buildDeck } from "@/lib/deck";
 import { putDeck } from "@/lib/deckStore";
-import { themes } from "@/lib/themes";
+import { contrastProblems, motifIds, motifs, paletteKeys, resolveTheme, themeList, themes, type CustomDesign, type MotifId, type PaletteKey, type ThemeId } from "@/lib/themes";
 import { btn, inputCls, MinutesInput, PageBody, PageHeader, Panel } from "@/components/ui";
 import { Icon } from "@/components/Icon";
 import { useFlip } from "@/lib/useFlip";
@@ -16,6 +17,7 @@ import { AiWait } from "@/components/AiWait";
 import { DragHandle, moved, SortableAnnouncer, useSortable } from "@/components/Sortable";
 
 type Sub = { id: string; title: string; minutes: number };
+
 let subSeq = 0;
 const withIds = (list: { title: string; minutes: number }[]): Sub[] =>
   list.map((s) => ({ ...s, id: `s${++subSeq}` }));
@@ -37,6 +39,17 @@ export default function NewTraining() {
   const [outlineAsk, setOutlineAsk] = useState(""); // "Change the outline…"
   const [instructions, setInstructions] = useState("");
   const [useSurvey, setUseSurvey] = useState(true);
+  const [allowCustom, setAllowCustom] = useState(true); // "Let the AI create a new theme"
+  const [design, setDesign] = useState<Design | null>(null); // null: the team's default theme
+  const [designFor, setDesignFor] = useState<string | null>(null); // instructions + toggle the design was picked for
+  const [designState, setDesignState] = useState<"idle" | "loading" | "failed">("idle");
+  const [designError, setDesignError] = useState("");
+  // Earlier design requests and what came of them, sent with each new one.
+  const [designLog, setDesignLog] = useState<string[]>([]);
+  const [aiDesign, setAiDesign] = useState<Design | null>(null); // the AI's latest custom design, kept pickable on Review
+  const [videoCount, setVideoCount] = useState<number | null>(null); // set on Review; null: from contents and instructions
+  const [topicBusy, setTopicBusy] = useState(false);
+  const [topicError, setTopicError] = useState("");
   const ai = useAI();
   const [step, setStep] = useState(0);
   const [picked, setPicked] = useState(0); // index into topics, or -1 for custom
@@ -74,6 +87,11 @@ export default function NewTraining() {
   const [genError, setGenError] = useState("");
 
   const topic = picked === -1 ? custom.trim() : topics[picked]?.title ?? "";
+  // Videos: 1 by default, what the instructions ask for, at most 1 per 2 minutes.
+  const maxVideos = videoLimit(minutes);
+  const asked = videosAsked(instructions);
+  const wantsVideo = videoCount !== null ? videoCount > 0 : contents.includes("video") || asked !== null;
+  const plannedVideos = !wantsVideo ? 0 : Math.min(videoCount ?? asked ?? 1, maxVideos);
   const subtopics = subs ?? [];
   const register = useFlip(subtopics.map((s) => s.id));
   const totalMin = subtopics.reduce((a, s) => a + s.minutes, 0);
@@ -134,8 +152,79 @@ export default function NewTraining() {
     }
   };
 
+  // Ask the AI for a design (see src/lib/design.ts). From the Instructions box
+  // it starts fresh; from "Ask AI to Change" it changes the design shown now.
+  // Either way it gets the earlier requests and what came of them.
+  const pickDesign = async (text: string, from: "instructions" | "ask") => {
+    if (!text) {
+      setDesign(null);
+      setDesignState("idle");
+      return;
+    }
+    setDesignState("loading");
+    setDesignError("");
+    try {
+      const next = await chooseDesign(ai.run, {
+        instructions: text,
+        topic,
+        allowCustom,
+        teamTheme: team.theme,
+        history: designLog,
+        ...(from === "ask" ? { current: { theme: design?.theme ?? team.theme, design: design?.custom ?? undefined } } : {}),
+      });
+      setDesign(next);
+      if (next?.custom) setAiDesign(next);
+      setDesignLog((log) => [
+        ...log,
+        `${from === "ask" ? "Asked" : "Instructions"}: "${text.slice(0, 300)}" → ${next ? `${describeDesign(next.theme, next.custom)}${next.reason ? `. You said: ${next.reason}` : ""}` : "no look asked for, so the team default"}`,
+      ]);
+      setDesignState("idle");
+    } catch (e) {
+      if (from === "instructions") setDesign(null);
+      setDesignError(aiErrorMessage(e));
+      setDesignState("failed");
+    }
+  };
+
+  // A design change made by hand on Review; the AI hears about it next time.
+  const setDesignByHand = (next: Design | null) => {
+    setDesign(next);
+    setDesignLog((log) => [...log, `The manager changed it by hand to ${next ? describeDesign(next.theme, next.custom) : `the team default (${team.theme})`}`]);
+  };
+
+  // "Ask AI to Change" on the topic: the topics job, focused on this one.
+  const reviseTopic = async (ask: string) => {
+    setTopicBusy(true);
+    setTopicError("");
+    try {
+      const { topics: list } = await ai.run("topics", {
+        request: `Change this training topic: "${topic}". The change: ${ask}. Put the changed topic first.`,
+        rules,
+        summary: teamSummary,
+        goals: goals.filter((g) => !g.archived).map((g) => ({ title: g.title, kind: g.kind, recentRatings: g.history.slice(-4) })),
+      });
+      if (!list.length) throw new Error("The AI didn't suggest a topic.");
+      setTopicText(list[0].title);
+    } catch (e) {
+      setTopicError(aiErrorMessage(e));
+    } finally {
+      setTopicBusy(false);
+    }
+  };
+
+  const setTopicText = (v: string) => {
+    if (picked === -1) setCustom(v);
+    else setTopics((all) => all.map((x, j) => (j === picked ? { ...x, title: v } : x)));
+  };
+
+  const designKey = `${instructions.trim()}|${allowCustom}`;
+
   const goTo = (n: number) => {
     if (n === 3) planSubtopics();
+    if (n === 5 && designFor !== designKey) {
+      setDesignFor(designKey);
+      pickDesign(instructions.trim(), "instructions");
+    }
     setStep(n);
   };
 
@@ -143,10 +232,12 @@ export default function NewTraining() {
     setGenerating(true);
     setGenError("");
     try {
-      const { slides } = await ai.run("deck", {
+      const { slides, videoNote } = await ai.run("deck", {
         topic,
         minutes,
-        contents,
+        // Asking for videos in the instructions counts as choosing them.
+        contents: wantsVideo ? (contents.includes("video") ? contents : [...contents, "video"]) : contents.filter((c) => c !== "video"),
+        ...(videoCount !== null && plannedVideos > 0 ? { videos: plannedVideos } : {}),
         subtopics: subtopics.map(({ title, minutes }) => ({ title, minutes })),
         summary: useSurvey ? teamSummary : null,
         instructions: instructions.trim(),
@@ -154,10 +245,12 @@ export default function NewTraining() {
       });
       if (!slides.length) throw new Error("The AI returned an empty deck. Try again.");
       const plan = slides.map(toDeckSlide);
-      const theme = team.theme;
-      const transition = themes[theme].transition;
+      const theme = design?.theme ?? team.theme;
+      const custom = design?.custom ?? undefined;
+      const look = resolveTheme(theme, custom);
+      const transition = look.transition;
       const id = `t${Date.now()}`;
-      await putDeck(id, await buildDeck(plan, theme, transition, topic));
+      await putDeck(id, await buildDeck(plan, look, transition, topic));
       update((s) => ({
         ...s,
         trainings: [
@@ -168,8 +261,10 @@ export default function NewTraining() {
             status: "draft",
             sharedWithTeam: false,
             theme,
+            ...(custom ? { design: custom } : {}),
             transition,
             source: "generated",
+            ...(videoNote ? { notice: videoNote } : {}),
             slides: plan.map((x) => ({ kind: x.kind, title: x.title, bullets: [], notes: x.notes, minutes: x.minutes })),
           },
           ...s.trainings,
@@ -181,6 +276,87 @@ export default function NewTraining() {
       setGenerating(false);
     }
   };
+
+  // The subtopic list with its undo, redo, reorder and timing controls: on
+  // the Subtopics step and in the Review's Subtopics field.
+  const outlineEditor = (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span className="flex items-center gap-2">
+          <button type="button" className={btn.secondary} onClick={undo} disabled={!hist.past.length}>
+            <Icon name="undo" size={18} />
+            Undo
+          </button>
+          <button type="button" className={btn.secondary} onClick={redo} disabled={!hist.future.length}>
+            <Icon name="redo" size={18} />
+            Redo
+          </button>
+        </span>
+        <span className="text-muted">{subtopics.length} subtopics</span>
+        <span className={totalMin > minutes ? "font-medium text-warn" : "text-muted"}>
+          {totalMin} of {minutes} min planned
+        </span>
+      </div>
+      {subsLoading && (
+        <AiWait label={`Planning subtopics for ${minutes} minutes…`} seconds={10} />
+      )}
+      {subsError && (
+        <p role="alert" className="text-sm text-warn">
+          {subsError} Showing a basic outline instead.
+        </p>
+      )}
+      <ol className="flex flex-col rounded-md border border-line">
+        {subtopics.map((s, i) => (
+          <li
+            key={s.id}
+            ref={(el) => { register(s.id)(el); sortable.itemRef(i)(el); }}
+            className="relative flex flex-wrap items-center gap-2 border-b border-line bg-surface px-2 py-1.5 last:border-b-0"
+          >
+            <DragHandle {...sortable.handleProps(i, s.title)} active={sortable.isActive(i)} />
+            <span className="w-6 text-center text-xs font-medium text-muted">{i + 1}</span>
+            <input
+              aria-label={`Subtopic ${i + 1}`}
+              value={s.title}
+              onChange={(e) => {
+                const v = e.target.value;
+                changeSubs((cur) => cur.map((x) => (x.id === s.id ? { ...x, title: v } : x)), `title:${s.id}`);
+              }}
+              className="min-h-10 min-w-0 flex-[1_1_220px] rounded-md border border-transparent px-2 text-sm hover:border-line focus:border-brand focus:outline-none"
+            />
+            <span className="flex items-center gap-1.5 text-sm text-muted">
+              <MinutesInput
+                aria-label={`Minutes for subtopic ${i + 1}`}
+                value={s.minutes}
+                max={30}
+                onChange={(n) => changeSubs((cur) => cur.map((x) => (x.id === s.id ? { ...x, minutes: n } : x)), `minutes:${s.id}`)}
+                className="min-h-10 w-12 rounded-md border border-line-strong px-2 text-center text-ink"
+              />
+              min
+            </span>
+            <span className="flex">
+              <button
+                type="button"
+                aria-label={`Remove ${s.title}`}
+                onClick={() => changeSubs((cur) => cur.filter((x) => x.id !== s.id))}
+                className={btn.icon}
+              >
+                <Icon name="trash" size={16} />
+              </button>
+            </span>
+          </li>
+        ))}
+      </ol>
+      <button
+        type="button"
+        onClick={() => changeSubs((cur) => [...cur, ...withIds([{ title: "New subtopic", minutes: 2 }])])}
+        className={btn.ghost + " self-start"}
+      >
+        <Icon name="plus" size={16} />
+        Add subtopic
+      </button>
+      <SortableAnnouncer text={sortable.announce} />
+    </>
+  );
 
   return (
     <>
@@ -384,6 +560,11 @@ export default function NewTraining() {
                         className="h-4 w-4 accent-brand"
                       />
                       {c.label}
+                      {c.id === "video" && (
+                        <span className="ml-auto whitespace-nowrap rounded-full bg-brand-wash px-2.5 py-0.5 text-xs font-medium text-brand-ink">
+                          Up to {maxVideos} in {minutes} min
+                        </span>
+                      )}
                     </label>
                   ))}
                 </div>
@@ -391,80 +572,7 @@ export default function NewTraining() {
 
               {step === 3 && (
                 <div className="flex flex-col gap-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                    <span className="flex items-center gap-2">
-                      <button type="button" className={btn.secondary} onClick={undo} disabled={!hist.past.length}>
-                        <Icon name="undo" size={18} />
-                        Undo
-                      </button>
-                      <button type="button" className={btn.secondary} onClick={redo} disabled={!hist.future.length}>
-                        <Icon name="redo" size={18} />
-                        Redo
-                      </button>
-                    </span>
-                    <span className="text-muted">{subtopics.length} subtopics</span>
-                    <span className={totalMin > minutes ? "font-medium text-warn" : "text-muted"}>
-                      {totalMin} of {minutes} min planned
-                    </span>
-                  </div>
-                  {subsLoading && (
-                    <AiWait label={`Planning subtopics for ${minutes} minutes…`} seconds={10} />
-                  )}
-                  {subsError && (
-                    <p role="alert" className="text-sm text-warn">
-                      {subsError} Showing a basic outline instead.
-                    </p>
-                  )}
-                  <ol className="flex flex-col rounded-md border border-line">
-                    {subtopics.map((s, i) => (
-                      <li
-                        key={s.id}
-                        ref={(el) => { register(s.id)(el); sortable.itemRef(i)(el); }}
-                        className="relative flex flex-wrap items-center gap-2 border-b border-line bg-surface px-2 py-1.5 last:border-b-0"
-                      >
-                        <DragHandle {...sortable.handleProps(i, s.title)} active={sortable.isActive(i)} />
-                        <span className="w-6 text-center text-xs font-medium text-muted">{i + 1}</span>
-                        <input
-                          aria-label={`Subtopic ${i + 1}`}
-                          value={s.title}
-                          onChange={(e) => {
-                            const v = e.target.value;
-                            changeSubs((cur) => cur.map((x) => (x.id === s.id ? { ...x, title: v } : x)), `title:${s.id}`);
-                          }}
-                          className="min-h-10 min-w-0 flex-[1_1_220px] rounded-md border border-transparent px-2 text-sm hover:border-line focus:border-brand focus:outline-none"
-                        />
-                        <span className="flex items-center gap-1.5 text-sm text-muted">
-                          <MinutesInput
-                            aria-label={`Minutes for subtopic ${i + 1}`}
-                            value={s.minutes}
-                            max={30}
-                            onChange={(n) => changeSubs((cur) => cur.map((x) => (x.id === s.id ? { ...x, minutes: n } : x)), `minutes:${s.id}`)}
-                            className="min-h-10 w-12 rounded-md border border-line-strong px-2 text-center text-ink"
-                          />
-                          min
-                        </span>
-                        <span className="flex">
-                          <button
-                            type="button"
-                            aria-label={`Remove ${s.title}`}
-                            onClick={() => changeSubs((cur) => cur.filter((x) => x.id !== s.id))}
-                            className={btn.icon}
-                          >
-                            <Icon name="trash" size={16} />
-                          </button>
-                        </span>
-                      </li>
-                    ))}
-                  </ol>
-                  <button
-                    type="button"
-                    onClick={() => changeSubs((cur) => [...cur, ...withIds([{ title: "New subtopic", minutes: 2 }])])}
-                    className={btn.ghost + " self-start"}
-                  >
-                    <Icon name="plus" size={16} />
-                    Add subtopic
-                  </button>
-                  <SortableAnnouncer text={sortable.announce} />
+                  {outlineEditor}
                   <form
                     className="flex flex-wrap items-end gap-2 border-t border-line pt-4"
                     onSubmit={(e) => {
@@ -506,6 +614,25 @@ export default function NewTraining() {
                       className={inputCls + " py-2 font-normal"}
                     />
                   </label>
+                  <div className="flex flex-col gap-1">
+                    <label className="flex min-h-11 cursor-pointer items-center gap-3 text-base">
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        aria-describedby="allow-custom-hint"
+                        className="h-5 w-5 accent-[#0842a0]"
+                        checked={allowCustom}
+                        onChange={(e) => setAllowCustom(e.target.checked)}
+                      />
+                      Let the AI create a new theme
+                    </label>
+                    <p id="allow-custom-hint" className="pl-8 text-sm text-muted">
+                      {allowCustom
+                        ? "If none of the 6 themes fits what you asked for, the AI can pick new colors and fonts."
+                        : "The AI will only pick one of the 6 existing themes."}{" "}
+                      It picks the design when you continue, and you can check it before generating.
+                    </p>
+                  </div>
                   <label className="flex min-h-11 cursor-pointer items-center gap-2 text-base">
                     <input type="checkbox" className="h-5 w-5 accent-[#0842a0]" checked={useSurvey} onChange={(e) => setUseSurvey(e.target.checked)} />
                     Consider survey results in presentation design
@@ -532,21 +659,160 @@ export default function NewTraining() {
 
               {step === 5 && (
                 <dl className="divide-y divide-line rounded-md border border-line text-sm">
-                  {[
-                    ["Topic", topic],
-                    ["Length", `${minutes} min`],
-                    ["Format", "Discussion slides (.pptx)"],
-                    ["Slide contents", contentOptions.filter((c) => contents.includes(c.id)).map((c) => c.label).join(", ")],
-                    ["Subtopics", subtopics.map((s) => `${s.title} (${s.minutes} min)`).join(" · ")],
-                    ["Theme", `${themes[team.theme].name} (team default, change it in the editor)`],
-                    ["Instructions", instructions.trim() || "None"],
-                    ["Survey results", useSurvey ? "Considered" : "Not used"],
-                  ].map(([k, v]) => (
-                    <div key={k} className="grid gap-1 px-4 py-3 sm:grid-cols-[160px_1fr]">
-                      <dt className="text-muted">{k}</dt>
-                      <dd className="font-medium">{v}</dd>
-                    </div>
-                  ))}
+                  <ReviewRow
+                    label="Topic"
+                    editor={<input aria-label="Topic" value={topic} onChange={(e) => setTopicText(e.target.value)} className={inputCls + " font-normal"} />}
+                    ai={{ placeholder: "e.g. Make it about remote meetings", busy: topicBusy, onAsk: reviseTopic }}
+                  >
+                    {topicBusy ? <AiWait label="Rewording the topic…" seconds={5} /> : topic}
+                    {topicError && <span role="alert" className="font-normal text-warn">{topicError}</span>}
+                  </ReviewRow>
+                  <ReviewRow
+                    label="Length"
+                    editor={
+                      <span className="flex items-center gap-1.5 font-normal">
+                        <MinutesInput aria-label="Length in minutes" value={minutes} max={60} onChange={setMinutes} className="min-h-10 w-14 rounded-md border border-line-strong px-2 text-center" />
+                        min
+                      </span>
+                    }
+                  >
+                    {minutes} min
+                  </ReviewRow>
+                  <ReviewRow label="Format">Discussion slides (.pptx)</ReviewRow>
+                  <ReviewRow
+                    label="Slide contents"
+                    editor={
+                      <div className="grid gap-x-6 font-normal sm:grid-cols-2">
+                        {contentOptions.map((c) => (
+                          <label key={c.id} className="flex min-h-10 items-center gap-3">
+                            <input
+                              type="checkbox"
+                              checked={contents.includes(c.id)}
+                              onChange={(e) => setContents(e.target.checked ? [...contents, c.id] : contents.filter((x) => x !== c.id))}
+                              className="h-4 w-4 accent-brand"
+                            />
+                            {c.label}
+                          </label>
+                        ))}
+                      </div>
+                    }
+                  >
+                    {contentOptions.filter((c) => contents.includes(c.id)).map((c) => c.label).join(", ") || "None"}
+                  </ReviewRow>
+                  <ReviewRow
+                    label="Subtopics"
+                    editor={<div className="flex flex-col gap-3 font-normal">{outlineEditor}</div>}
+                    ai={{ placeholder: "e.g. Add a role-play and cut the intro to 1 minute", busy: subsLoading, onAsk: (ask) => planSubtopics(ask) }}
+                  >
+                    {subsLoading ? (
+                      <AiWait label={`Planning subtopics for ${minutes} minutes…`} seconds={10} />
+                    ) : (
+                      <>
+                        <ol className="flex list-decimal flex-col gap-0.5 pl-5">
+                          {subtopics.map((x) => (
+                            <li key={x.id}>
+                              {x.title} <span className="font-normal text-muted">({x.minutes} min)</span>
+                            </li>
+                          ))}
+                        </ol>
+                        {totalMin !== minutes && (
+                          <span role="status" className="font-normal text-warn">
+                            {totalMin} of {minutes} min planned.
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </ReviewRow>
+                  <ReviewRow
+                    label="Design"
+                    editor={
+                      <DesignEditor
+                        design={design}
+                        aiDesign={aiDesign}
+                        teamTheme={team.theme}
+                        onChange={setDesignByHand}
+                      />
+                    }
+                    ai={{
+                      placeholder: "e.g. Bright orange with star graphics, but keep it professional",
+                      busy: designState === "loading" || generating,
+                      onAsk: (ask) => pickDesign(ask, "ask"),
+                      extra: (
+                        <label className="flex items-center gap-2 font-normal">
+                          <input type="checkbox" role="switch" className="h-4 w-4 accent-brand" checked={allowCustom} onChange={(e) => setAllowCustom(e.target.checked)} />
+                          Let the AI create a new theme
+                        </label>
+                      ),
+                    }}
+                  >
+                    <DesignSummary
+                      design={design}
+                      teamTheme={team.theme}
+                      state={designState}
+                      error={designError}
+                      onRetry={() => pickDesign(instructions.trim(), "instructions")}
+                      onUseDefault={() => setDesignByHand(null)}
+                    />
+                  </ReviewRow>
+                  <ReviewRow
+                    label="Videos"
+                    editor={
+                      <span className="flex flex-wrap items-center gap-1.5 font-normal">
+                        <MinutesInput
+                          aria-label="Number of videos"
+                          value={plannedVideos}
+                          min={0}
+                          max={maxVideos}
+                          onChange={(n) => setVideoCount(Math.min(n, maxVideos))}
+                          className="min-h-10 w-14 rounded-md border border-line-strong px-2 text-center"
+                        />
+                        video{plannedVideos === 1 ? "" : "s"} <span className="text-muted">(up to {maxVideos} in {minutes} min)</span>
+                      </span>
+                    }
+                  >
+                    {!wantsVideo ? (
+                      "None"
+                    ) : (
+                      <span className="flex flex-col gap-1">
+                        <span>
+                          {plannedVideos} video{plannedVideos === 1 ? "" : "s"}
+                          <span className="ml-2 whitespace-nowrap rounded-full bg-brand-wash px-2.5 py-0.5 text-xs font-medium text-brand-ink">
+                            Up to {maxVideos} in {minutes} min
+                          </span>
+                        </span>
+                        {videoCount === null && asked !== null && asked > maxVideos && (
+                          <span role="status" className="font-normal text-warn">
+                            You asked for {asked}; {maxVideos} fit in {minutes} minutes. Make the training longer to fit more.
+                          </span>
+                        )}
+                      </span>
+                    )}
+                  </ReviewRow>
+                  <ReviewRow
+                    label="Instructions"
+                    editor={
+                      <textarea
+                        aria-label="Instructions for the AI"
+                        rows={4}
+                        value={instructions}
+                        onChange={(e) => setInstructions(e.target.value)}
+                        className={inputCls + " py-2 font-normal"}
+                      />
+                    }
+                  >
+                    {instructions.trim() || "None"}
+                  </ReviewRow>
+                  <ReviewRow
+                    label="Survey results"
+                    editor={
+                      <label className="flex min-h-10 items-center gap-2 font-normal">
+                        <input type="checkbox" className="h-4 w-4 accent-brand" checked={useSurvey} onChange={(e) => setUseSurvey(e.target.checked)} />
+                        Consider survey results in presentation design
+                      </label>
+                    }
+                  >
+                    {useSurvey ? "Considered" : "Not used"}
+                  </ReviewRow>
                 </dl>
               )}
               {step === 5 && !generating && (
@@ -583,7 +849,7 @@ export default function NewTraining() {
                   Continue
                 </button>
               ) : (
-                <button type="button" className={btn.primary} disabled={generating || !topic || !subtopics.length} onClick={generate}>
+                <button type="button" className={btn.primary} disabled={generating || designState === "loading" || !topic || !subtopics.length} onClick={generate}>
                   <Icon name="sparkle" size={16} />
                   {generating ? "Generating slides…" : "Generate slides"}
                 </button>
@@ -592,6 +858,298 @@ export default function NewTraining() {
           </Panel>
         </div>
       </PageBody>
+    </>
+  );
+}
+
+// The Design row on Review: what the AI picked (or the team default), with
+// color swatches, fonts and the AI's reason.
+function DesignSummary({
+  design,
+  teamTheme,
+  state,
+  error,
+  onRetry,
+  onUseDefault,
+}: {
+  design: Design | null;
+  teamTheme: ThemeId;
+  state: "idle" | "loading" | "failed";
+  error: string;
+  onRetry: () => void;
+  onUseDefault: () => void;
+}) {
+  if (state === "loading") return <AiWait label="Choosing a design from your instructions…" seconds={8} />;
+  const look = resolveTheme(design?.theme ?? teamTheme, design?.custom);
+  const name = !design
+    ? `${themes[teamTheme].name} (team default)`
+    : design.custom
+      ? `Custom: ${design.custom.name} (based on ${themes[design.theme].name})`
+      : `${themes[design.theme].name}${design.theme === teamTheme ? " (team default)" : ""}`;
+  return (
+    <div className="flex flex-col gap-2">
+      {state === "failed" && (
+        <p role="alert" className="flex flex-wrap items-center gap-2 font-normal text-warn">
+          {error} Using the team default for now.
+          <button type="button" className={btn.ghost} onClick={onRetry}>
+            Try again
+          </button>
+        </p>
+      )}
+      <span>{name}</span>
+      {design?.reason && <span className="font-normal text-muted">{design.reason}</span>}
+      <Palette look={look} />
+      {design?.custom?.motif && (
+        <span className="flex items-center gap-1.5 font-normal text-muted">
+          Graphics: {motifs[design.custom.motif].name.toLowerCase()} in a corner of every slide, in
+          <span className="h-4 w-4 rounded border border-line-strong" style={{ background: `#${design.custom.motifColor ?? look.accent}` }} aria-hidden="true" />
+          {design.custom.motifColor ? `#${design.custom.motifColor}` : "the accent color"}
+        </span>
+      )}
+      {design?.autoFixed && <span className="font-normal text-muted">Some text colors were adjusted so they&apos;re easy to read.</span>}
+      <span className="font-normal text-muted">You can change the theme later in the editor.</span>
+      {design && (
+        <button type="button" className={btn.secondary + " self-start"} onClick={onUseDefault}>
+          Use team default ({themes[teamTheme].name})
+        </button>
+      )}
+    </div>
+  );
+}
+
+// One field on Review. "Edit" swaps the value for its controls in place;
+// "Ask AI to Change" (only where the AI helps) opens a prompt box.
+function ReviewRow({
+  label,
+  children,
+  editor,
+  ai,
+}: {
+  label: string;
+  children: ReactNode;
+  editor?: ReactNode;
+  ai?: { placeholder: string; busy: boolean; onAsk: (text: string) => void; extra?: ReactNode };
+}) {
+  const [editing, setEditing] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [text, setText] = useState("");
+  const id = useId();
+  return (
+    // Label | value | buttons on wide screens; on phones the buttons sit next
+    // to the label, above the value.
+    <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-1 px-4 py-2 sm:grid-cols-[160px_minmax(0,1fr)_auto]">
+      <dt className="col-start-1 row-start-1 self-center text-muted sm:self-start sm:pt-1.5">{label}</dt>
+      <dd className="col-span-2 flex min-w-0 flex-col gap-2 font-medium sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:pt-1.5">
+        {editing && editor ? editor : children}
+      </dd>
+      {(editor || ai) && (
+        <span className="col-start-2 row-start-1 flex flex-wrap justify-end gap-0.5 sm:col-start-3 sm:flex-col sm:items-end">
+          {editor && (
+            <button type="button" className={sideBtn} aria-expanded={editing} aria-label={editing ? `Done editing ${label}` : `Edit ${label}`} onClick={() => setEditing(!editing)}>
+              <Icon name={editing ? "check" : "edit"} size={16} />
+              {editing ? "Done" : "Edit"}
+            </button>
+          )}
+          {ai && (
+            <button type="button" className={sideBtn} aria-expanded={asking} aria-label={`Ask AI to change ${label}`} disabled={ai.busy} onClick={() => setAsking(!asking)}>
+              <Icon name="sparkle" size={16} />
+              Ask AI to Change
+            </button>
+          )}
+        </span>
+      )}
+      {ai && asking && (
+        <form
+          className="col-span-2 flex flex-col gap-2 rounded-md border border-line bg-subtle p-3 sm:col-span-2 sm:col-start-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!text.trim() || ai.busy) return;
+            ai.onAsk(text.trim());
+            setText("");
+            setAsking(false);
+            setEditing(false);
+          }}
+        >
+          <label htmlFor={id} className="text-sm font-medium">
+            What should the AI change about the {label.toLowerCase()}?
+          </label>
+          <span className="flex flex-wrap items-center gap-2">
+            <input
+              id={id}
+              autoFocus
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => e.key === "Escape" && setAsking(false)}
+              placeholder={ai.placeholder}
+              className={inputCls + " min-w-0 flex-[1_1_16rem] font-normal"}
+            />
+            <button type="submit" className={btn.secondary} disabled={!text.trim() || ai.busy}>
+              <Icon name="sparkle" size={16} />
+              Change
+            </button>
+            <button type="button" className={btn.ghost} onClick={() => setAsking(false)}>
+              Cancel
+            </button>
+          </span>
+          {ai.extra}
+        </form>
+      )}
+    </div>
+  );
+}
+
+// Small text buttons for the side of a Review field.
+const sideBtn =
+  "inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm font-medium text-brand hover:bg-brand-wash hover:text-brand-ink disabled:opacity-40 disabled:hover:bg-transparent";
+
+// Changing the design by hand on Review: the theme and its graphics. A
+// custom design the AI made stays on the list so it can be picked again.
+function DesignEditor({
+  design,
+  aiDesign,
+  teamTheme,
+  onChange,
+}: {
+  design: Design | null;
+  aiDesign: Design | null;
+  teamTheme: ThemeId;
+  onChange: (d: Design | null) => void;
+}) {
+  const theme = design?.theme ?? teamTheme;
+  const motif = design?.custom?.motif ?? "";
+  const fromAi = !!design?.custom && !!aiDesign?.custom && design.custom.colors === aiDesign.custom.colors;
+  const handColors = !fromAi && !!design?.custom && Object.keys(design.custom.colors).length > 0; // colors changed here
+  const value = fromAi ? "custom" : handColors ? "mine" : theme;
+  const motifColor = design?.custom?.motifColor ?? "";
+  const look = resolveTheme(theme, design?.custom);
+  // One color changed by hand. Every other color is kept as shown, so
+  // changing the accent doesn't shift the rest.
+  const editColor = (key: PaletteKey, hex: string) => {
+    const base = design?.custom;
+    const colors = { ...Object.fromEntries(paletteKeys.map((k) => [k, look[k]])), [key]: hex } as CustomDesign["colors"];
+    const name = base?.name ?? "Your colors";
+    onChange({ theme, custom: { ...base, name, colors }, reason: design?.reason ?? "", autoFixed: false });
+  };
+  // The design with these graphics (and their own color, "" for the accent).
+  const withMotif = (t: ThemeId, base: Design["custom"], m: MotifId | "", color = motifColor): Design | null => {
+    const custom: CustomDesign | null = base ? { ...base, motif: m || undefined } : m ? { name: `${themes[t].name} ${motifs[m].name}`, colors: {}, motif: m } : null;
+    if (custom) {
+      if (m && color) custom.motifColor = color;
+      else delete custom.motifColor;
+      if (!custom.motif) delete custom.motif;
+    }
+    if (!custom && t === teamTheme) return null;
+    return { theme: t, custom, reason: "", autoFixed: false };
+  };
+  return (
+    <span className="flex flex-col gap-3 font-normal">
+      <Palette look={look} onEdit={editColor} />
+      {contrastProblems(look).length > 0 && (
+        <span role="status" className="text-sm text-warn">
+          Some text may be hard to read with these colors.
+        </span>
+      )}
+      <span className="flex flex-wrap gap-4">
+        <label className="flex flex-col gap-1.5 text-sm">
+          Theme
+          <select
+            value={value}
+            onChange={(e) => {
+              const v = e.target.value;
+              if (v === "mine") return;
+              if (v === "custom" && aiDesign) onChange(withMotif(aiDesign.theme, aiDesign.custom, motif));
+              else onChange(withMotif(v as ThemeId, null, motif));
+            }}
+            className={inputCls + " w-auto"}
+          >
+            {handColors && <option value="mine">Custom: {design?.custom?.name}</option>}
+            {aiDesign?.custom && <option value="custom">Custom: {aiDesign.custom.name}</option>}
+            {themeList.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+                {t.id === teamTheme ? " (team default)" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1.5 text-sm">
+          Graphics
+          <select
+            value={motif}
+            onChange={(e) => onChange(withMotif(theme, design?.custom ?? null, e.target.value as MotifId | ""))}
+            className={inputCls + " w-auto"}
+          >
+            <option value="">None</option>
+            {motifIds.map((m) => (
+              <option key={m} value={m}>
+                {motifs[m].name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {motif && (
+          <span className="flex flex-col gap-1.5 text-sm">
+            <label htmlFor="motif-color">Graphics color</label>
+            <span className="flex items-center gap-2">
+              <input
+                id="motif-color"
+                type="color"
+                value={`#${motifColor || look.accent}`}
+                onChange={(e) => onChange(withMotif(theme, design?.custom ?? null, motif, e.target.value.slice(1).toUpperCase()))}
+                className="h-11 w-14 cursor-pointer rounded-md border border-line-strong bg-field p-1"
+              />
+              {motifColor && (
+                <button type="button" className={btn.ghost} onClick={() => onChange(withMotif(theme, design?.custom ?? null, motif, ""))}>
+                  Use accent
+                </button>
+              )}
+            </span>
+          </span>
+        )}
+      </span>
+    </span>
+  );
+}
+
+// A design's colors and fonts, as shown on Review. With onEdit (while
+// editing the design) each swatch is a color picker.
+function Palette({ look, onEdit }: { look: ReturnType<typeof resolveTheme>; onEdit?: (key: PaletteKey, hex: string) => void }) {
+  const swatches: [string, PaletteKey][] = [
+    ["Background", "bg"],
+    ["Titles", "title"],
+    ["Text", "ink"],
+    ["Accent", "accent"],
+    ["Labels", "label"],
+    ["Cards", "card"],
+  ];
+  return (
+    <>
+      <ul className="flex flex-wrap gap-2" aria-label="Colors">
+        {swatches.map(([label, key]) => (
+          <li key={key} className="flex items-center gap-1.5 text-xs font-normal text-muted">
+            {onEdit ? (
+              <label className="flex cursor-pointer items-center gap-1.5">
+                <input
+                  type="color"
+                  aria-label={`${label} color`}
+                  value={`#${look[key]}`}
+                  onChange={(e) => onEdit(key, e.target.value.slice(1).toUpperCase())}
+                  className="h-7 w-7 cursor-pointer rounded border border-line-strong bg-field p-0.5"
+                />
+                {label}
+              </label>
+            ) : (
+              <>
+                <span className="h-5 w-5 rounded border border-line-strong" style={{ background: `#${look[key]}` }} aria-hidden="true" />
+                {label}
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+      <span className="font-normal text-muted">
+        Fonts: {look.headFont === look.bodyFont ? look.headFont : `${look.headFont} (titles), ${look.bodyFont} (text)`}
+      </span>
     </>
   );
 }

@@ -7,6 +7,8 @@
 // Secrets (set with `npx supabase secrets set ...`):
 //   ANTHROPIC_API_KEY  Claude API key
 //   APP_PASSCODE       shared passcode testers type into the app
+//   YOUTUBE_API_KEY    YouTube Data API key, for video lengths (optional:
+//                      without it, videos are checked but not timed)
 //
 // Privacy: never log request bodies. Check-in text is sent to Claude and then
 // dropped; only the AI summary goes back to the browser.
@@ -134,6 +136,15 @@ function rulesBlock(input: Json) {
   ].filter(Boolean).join("\n\n");
 }
 
+// What the manager asked for earlier in this editing session, oldest first,
+// each tagged with what happened to the AI's suggestions (accepted, rejected,
+// pending). Keeps a new edit from undoing an earlier one.
+function historyBlock(input: Json) {
+  const lines = asStrings(input.history).slice(-40).map((h) => `- ${h.slice(0, 300)}`);
+  if (!lines.length) return "";
+  return `\n\nEarlier in this session (oldest first):\n${lines.join("\n")}\nKeep what the manager accepted unless this request asks to change it. Never bring back something they rejected.`;
+}
+
 const managerAsk = (v: unknown, label = "The manager asked") => {
   const s = asString(v, 2000).trim();
   return s ? `\n\n${label}: ${s}` : "";
@@ -154,6 +165,7 @@ const planSchema = obj({
   right: { ...column, description: "cols layout only; empty heading and bullets otherwise" },
   notes: { type: "string", description: "Speaker notes for the manager" },
   minutes: { type: "integer" },
+  videoQuery: { type: "string", description: "video layout only: what to search YouTube for, specific to this slide (e.g. \"how to give specific design feedback\"), else empty" },
 });
 
 type Plan = {
@@ -168,6 +180,7 @@ type Plan = {
   right: { heading: string; bullets: string[] };
   notes: string;
   minutes: number;
+  videoQuery: string;
   video?: { title: string; url: string };
 };
 
@@ -255,6 +268,10 @@ ${rulesBlock(input)}`,
   });
 }
 
+// Most video slides a training can hold: one per 2 minutes, at least 1.
+// The app shows the same limit (src/lib/data.ts videoLimit).
+const videoLimit = (minutes: number) => Math.max(1, Math.floor(minutes / 2));
+
 // 4. Full deck plan (layout and words per slide), plus checked YouTube videos.
 // The app draws it in the training's theme as a real .pptx.
 async function deck(input: Json) {
@@ -262,6 +279,10 @@ async function deck(input: Json) {
   const minutes = Number(input.minutes) || 10;
   const contents = asStrings(input.contents);
   const wantsVideo = contents.includes("video");
+  // Most video slides a training this long can hold (the app shows this limit).
+  const maxVideos = videoLimit(minutes);
+  // An exact number the manager set on Review, capped like everything else.
+  const setVideos = Number.isInteger(input.videos) && Number(input.videos) > 0 ? Math.min(Number(input.videos), maxVideos) : null;
   const useSurvey = input.summary !== null && input.summary !== undefined;
 
   const deckPromise = structured<{ slides: Plan[] }>({
@@ -276,14 +297,16 @@ Layouts:
 - cols: two columns side by side (left/right, each a heading and bullets). Good for comparisons, do/don't, before/after.
 - statement: one big sentence in title. Good for a key idea or takeaway.
 - question: one big open question in title, with a short kicker like "Talk it over".
-- video: only if the manager chose "video": exactly one slide, title like "Watch: ...". The app attaches a real, checked YouTube video, so don't invent one.
+- video: only if the manager chose "video". Title like "Watch: ...", and a videoQuery saying what to search YouTube for, specific to that slide; give each video slide a different angle. The app finds and attaches a real, checked YouTube video, so don't invent one or put a link anywhere. Its minutes are how long the video and the talk after it may take.
 
 Always:
 - Only include the slide types the manager chose (kind). Start with a title slide when "intro" was chosen.
 - Use bullets in whatever form fits the topic: a checklist, numbered steps, or short points.
 - Leave fields a layout doesn't use empty.
-- Make one slide per subtopic plus any intro, video and wrap-up slides the manager chose. If the manager's instructions ask for a number of slides, or for adding or removing slides, follow that exactly (up to 20) and re-split the minutes so they still add up to the total.
-- The manager's instructions for this training win over the team rules.${useSurvey ? "" : "\n- The manager turned off survey results for this training: don't use or mention the team's survey, its concerns or its data."}
+- Make one slide per subtopic plus any intro, video and wrap-up slides the manager chose.${wantsVideo ? `
+- Video slides: ${setVideos ? `exactly ${setVideos} (the manager set this number; it wins over the instructions)` : `exactly 1, unless the manager's instructions ask for a number of videos; then that many, but never more than ${maxVideos}`}. Spread them through the deck next to the subtopics they support.` : ""} If the manager's instructions ask for a number of slides, or for adding or removing slides, follow that exactly (up to 20) and re-split the minutes so they still add up to the total.
+- The manager's instructions for this training win over the team rules.
+- The deck's colors, fonts and style were already chosen from the instructions, so ignore requests about the look.${useSurvey ? "" : "\n- The manager turned off survey results for this training: don't use or mention the team's survey, its concerns or its data."}
 
 ${rulesBlock(input)}`,
     user: `Topic: ${topic}
@@ -294,65 +317,145 @@ ${useSurvey ? `Anonymous team context from this week's survey: ${JSON.stringify(
     schema: obj({ slides: { type: "array", items: planSchema } }),
   });
 
-  const [result, videos] = await Promise.all([deckPromise, wantsVideo ? findVideos(topic) : Promise.resolve([])]);
+  const result = await deckPromise;
 
-  // Attach checked videos; drop video slides we couldn't find a real video for.
-  let v = 0;
-  const slides: Plan[] = [];
-  for (const s of result.slides) {
-    if (s.layout === "video" || s.kind === "video") {
-      const video = videos[v++];
-      if (!video) continue;
-      slides.push({ ...s, layout: "video", kind: "video", video });
-    } else {
-      slides.push(s);
-    }
-  }
-  return { slides, videoNote: wantsVideo && !videos.length ? "No suitable video could be checked, so the video slide was left out." : "" };
+  // Video slides beyond the limit are dropped; the app told the manager the limit.
+  let seen = 0;
+  const planned = result.slides.filter((s) => {
+    const isVideo = s.layout === "video" || s.kind === "video";
+    if (isVideo && (!wantsVideo || ++seen > maxVideos)) return false;
+    return true;
+  });
+  const wanted = planned
+    .map((s, i) => ({ s, i }))
+    .filter(({ s }) => s.layout === "video" || s.kind === "video")
+    .map(({ s, i }) => ({ i, query: s.videoQuery.trim() || `${topic}: ${s.title.replace(/^watch:\s*/i, "")}`, minutes: s.minutes }));
+  const found = wanted.length ? await findVideos(topic, wanted) : new Map<number, { url: string; title: string }>();
+
+  // Attach checked videos. A video slide with no video keeps its spot with an
+  // "Add a video" placeholder, so the manager can add one in the editor.
+  const slides: Plan[] = planned.map((s, i) => {
+    if (!(s.layout === "video" || s.kind === "video")) return s;
+    const video = found.get(i);
+    return { ...s, layout: "video", kind: "video", ...(video ? { video } : {}) };
+  });
+  const missing = wanted.length - found.size;
+  const videoNote = !missing
+    ? ""
+    : `Found ${found.size} of ${wanted.length} video${wanted.length === 1 ? "" : "s"}. ${missing === 1 ? "One video slide has" : `${missing} video slides have`} a spot where you can add one.`;
+  return { slides, videoNote };
 }
 
-// Search YouTube with Claude's web search tool, then confirm each video still
-// exists with YouTube's oEmbed endpoint before it goes on a slide.
-async function findVideos(topic: string): Promise<{ url: string; title: string }[]> {
+type Found = { url: string; title: string };
+
+// Find a different checked YouTube video for each video slide. Each slide
+// gets its own search (in parallel). Videos are checked with the YouTube Data
+// API (exists, public, embeddable, and how long), or with oEmbed if there's no
+// API key. Each slide takes, in order: a video that fits its minutes, then
+// one of 5 minutes or less, then none (placeholder).
+async function findVideos(topic: string, wanted: { i: number; query: string; minutes: number }[]): Promise<Map<number, Found>> {
+  const candidates = await Promise.all(wanted.map((w) => searchYouTube(topic, w.query, w.minutes)));
+  const all = [...new Set(candidates.flat())];
+  const info = await checkVideos(all);
+
+  const out = new Map<number, Found>();
+  const used = new Set<string>();
+  wanted.forEach((w, k) => {
+    const pick = rankVideos(candidates[k], info, w.minutes, used)[0];
+    if (!pick) return;
+    used.add(pick);
+    out.set(w.i, { url: `https://www.youtube.com/watch?v=${pick}`, title: info.get(pick)!.title });
+  });
+  return out;
+}
+
+// The usable videos among `ids`, best first: ones that fit `minutes`, then
+// ones of 5 minutes or less, then ones whose length is unknown (no API key).
+// Longer ones and ones in `used` are left out.
+function rankVideos(ids: string[], info: Map<string, VideoInfo>, minutes: number, used = new Set<string>()): string[] {
+  const ok = ids.filter((id) => info.has(id) && !used.has(id));
+  const secs = (id: string) => info.get(id)!.seconds;
+  return [
+    ...ok.filter((id) => secs(id) !== null && secs(id)! <= minutes * 60),
+    ...ok.filter((id) => secs(id) !== null && secs(id)! > minutes * 60 && secs(id)! <= 5 * 60),
+    ...ok.filter((id) => secs(id) === null),
+  ];
+}
+
+const videoId = (url: string) => url.match(/(?:youtube\.com\/watch\?(?:.*&)?v=|youtu\.be\/|youtube\.com\/shorts\/)([\w-]{11})/)?.[1];
+
+// Claude's web search on youtube.com. Returns video ids, Claude's picks first,
+// then anything else the search turned up.
+async function searchYouTube(topic: string, query: string, minutes: number): Promise<string[]> {
   try {
     // deno-lint-ignore no-explicit-any
     const msg = (await client.beta.messages.stream({
       model: SONNET,
-      max_tokens: 4000,
+      max_tokens: 3000,
       ...FALLBACK,
       output_config: { effort: "low" },
-      tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 3, allowed_domains: ["youtube.com"] }],
+      tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 2, allowed_domains: ["youtube.com"] }],
       messages: [{
         role: "user",
-        content: `Find 2 or 3 YouTube videos, ideally under 10 minutes, that a manager could play in a workplace team discussion about "${topic}". Prefer well-known speakers or educational channels. Reply with only the video URLs, best first, one per line.`,
+        content: `Find 3 to 5 YouTube videos about "${query}" that a manager could play in a workplace team discussion about "${asString(topic, 200)}". They should be ${minutes} minutes long or shorter if possible, and no longer than 5 minutes otherwise. Prefer well-known speakers or educational channels. Reply with only the video URLs, best first, one per line.`,
       }],
     } as any).finalMessage()) as AnyMessage;
-
     const ids: string[] = [];
     const add = (url: string) => {
-      const m = url.match(/(?:youtube\.com\/watch\?(?:.*&)?v=|youtu\.be\/|youtube\.com\/shorts\/)([\w-]{11})/);
-      if (m && !ids.includes(m[1])) ids.push(m[1]);
+      const id = videoId(url);
+      if (id && !ids.includes(id)) ids.push(id);
     };
-    // Claude's picks first, then anything else the search returned.
     for (const u of textOf(msg).match(/https?:\/\/\S+/g) ?? []) add(u);
     for (const b of msg.content) {
       if (b.type === "web_search_tool_result" && Array.isArray(b.content)) for (const r of b.content) if (r.url) add(r.url);
     }
-
-    const checked: { url: string; title: string }[] = [];
-    for (const id of ids.slice(0, 6)) {
-      const url = `https://www.youtube.com/watch?v=${id}`;
-      const res = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(url)}`);
-      if (!res.ok) continue;
-      const data = await res.json().catch(() => null);
-      if (data?.title) checked.push({ url, title: data.title });
-      if (checked.length >= 2) break;
-    }
-    return checked;
+    return ids.slice(0, 8);
   } catch (e) {
-    console.error("findVideos failed:", e instanceof Error ? e.message : e);
+    console.error("searchYouTube failed:", e instanceof Error ? e.message : e);
     return [];
   }
+}
+
+// "PT1H2M3S" to seconds.
+const isoSeconds = (d: string) => {
+  const m = d.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/);
+  return m ? Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) : null;
+};
+
+// Which videos are real and playable, with titles and (with an API key) lengths.
+type VideoInfo = { title: string; seconds: number | null; channel: string };
+
+async function checkVideos(ids: string[]): Promise<Map<string, VideoInfo>> {
+  const out = new Map<string, VideoInfo>();
+  if (!ids.length) return out;
+  const key = Deno.env.get("YOUTUBE_API_KEY");
+  if (key) {
+    try {
+      for (let k = 0; k < ids.length; k += 50) {
+        const url = `https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,status&id=${ids.slice(k, k + 50).join(",")}&key=${key}`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`YouTube API ${res.status}`);
+        const data = await res.json();
+        for (const v of data.items ?? []) {
+          if (v.status?.privacyStatus !== "public" || v.status?.embeddable === false) continue;
+          if (v.snippet?.liveBroadcastContent && v.snippet.liveBroadcastContent !== "none") continue;
+          out.set(v.id, { title: v.snippet?.title ?? "Video", seconds: isoSeconds(v.contentDetails?.duration ?? ""), channel: v.snippet?.channelTitle ?? "" });
+        }
+      }
+      return out;
+    } catch (e) {
+      console.error("YouTube API check failed, using oEmbed:", e instanceof Error ? e.message : e);
+      out.clear();
+    }
+  }
+  await Promise.all(
+    ids.map(async (id) => {
+      const res = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}`).catch(() => null);
+      const data = res?.ok ? await res.json().catch(() => null) : null;
+      if (data?.title) out.set(id, { title: data.title, seconds: null, channel: data.author_name ?? "" });
+    }),
+  );
+  return out;
 }
 
 // 5. Change one slide's design. The app sends a short list of the slide's
@@ -365,7 +468,7 @@ const text = { type: "string", description: "\"\" if unchanged" };
 const opSchema = obj({
   op: { type: "string", enum: ["set", "add", "delete", "front", "back", "background"] },
   id: { type: "string", description: "Shape id (set, delete, front, back), else \"\"" },
-  name: { type: "string", description: "add: a short name for the new shape, else \"\"" },
+  name: { type: "string", description: "add: a short name for the new shape in sentence case (e.g. \"Closing label\"), else \"\"" },
   geom: { type: "string", description: "Preset shape (rect, roundRect, ellipse, triangle, rtTriangle, diamond, hexagon, chevron, homePlate, star5, wave), or \"\"" },
   x: num, y: num, w: num, h: num,
   fill: { type: "string", description: "Hex color like 0B57D0, \"none\", or \"\" if unchanged" },
@@ -413,14 +516,15 @@ Rules:
 - Change only what the request needs; keep every other shape as is.
 - Keep shapes inside the slide, text readable (good contrast, at least 12 pt) and not overlapping other text.
 - Shapes named "deco" are decorative; text shapes named "sp:..." hold the slide's content.
-${theme ? `\nThe deck uses the "${theme.name}" theme: heading font ${theme.headFont}, body font ${theme.bodyFont}, colors ${JSON.stringify(theme.colors)}. Stay within it unless the manager asks otherwise.` : "\nThis is the manager's own uploaded deck: match its existing fonts and colors unless asked otherwise."}
+- Keep the slide's current colors and fonts (read them from its shapes); the manager may have changed them on purpose. Only change a color or font when the request asks for it.
+${theme ? `\nThe deck's theme is "${theme.name}": heading font ${theme.headFont}, body font ${theme.bodyFont}, colors ${JSON.stringify(theme.colors)}. Use it only for new shapes, and only where the slide's own current colors don't already show what fits.` : "\nThis is the manager's own uploaded deck: match its existing fonts and colors unless asked otherwise."}
 
 ${rulesBlock(input)}`,
     user: `Training topic: ${asString(input.topic, 200)}
 Deck outline: ${asStrings(input.outline).map((t, i) => `${i + 1}. ${t}`).join(" | ")}
 This is slide ${Number(input.index) + 1}.
 
-Slide: ${JSON.stringify(input.slide ?? {}).slice(0, 60000)}
+Slide: ${JSON.stringify(input.slide ?? {}).slice(0, 60000)}${historyBlock(input)}
 
 Manager's request: ${asString(input.request, 2000)}`,
     schema: obj({ summary: str, ops: { type: "array", items: opSchema } }),
@@ -445,7 +549,7 @@ Deck outline: ${asStrings(input.outline).map((t, i) => `${i + 1}. ${t}`).join(" 
 This is slide ${Number(input.index) + 1}.
 
 Text boxes: ${JSON.stringify(input.boxes ?? []).slice(0, 30000)}
-Speaker notes: ${asString(input.notes, 6000)}
+Speaker notes: ${asString(input.notes, 6000)}${historyBlock(input)}
 
 Manager's request: ${asString(input.request, 2000)}`,
     schema: obj({ summary: str, boxes: { type: "array", items: obj({ id: str, text: str }) }, notes: { type: ["string", "null"] } }),
@@ -455,21 +559,183 @@ Manager's request: ${asString(input.request, 2000)}`,
 // 7. Is this message an instruction about the slides, and is it only about wording? A fast check before the
 // slow slide edit, so "hi" or "name my dog" get a quick answer instead.
 async function check(input: Json) {
-  return await structured<{ related: boolean; wordingOnly: boolean }>({
+  // Things the editor's AI can't do (sent by the app, src/lib/aiLimits.ts).
+  const limits = (Array.isArray(input.limits) ? input.limits : []) as Json[];
+  const limitIds = limits.map((l) => String(l.id));
+  return await structured<{ related: boolean; wordingOnly: boolean; video: boolean; deckStyle: boolean; limit: string }>({
     model: HAIKU,
     effort: "low",
     maxTokens: 200,
-    system: `A manager is editing the slides of a team training in a slide editor. Decide if their message is an instruction for changing the slides: their wording, content, design, layout, colors, fonts, shapes, length, tone, order, speaker notes or timing. Short or vague edit requests count ("shorter", "more fun", "fix it", "make it pop"). Also say whether it only changes words (wording, tone, length, simpler language) or also the design (layout, colors, fonts, shapes, sizes, positions). Greetings, small talk, questions or requests about anything else don't ("hi", "pizza", "what should I do tomorrow?", "give me a name for a dog").`,
+    system: `A manager is editing the slides of a team training in a slide editor. Decide if their message is an instruction for changing the slides: their wording, content, design, layout, colors, fonts, shapes, length, tone, order, speaker notes or timing. Short or vague edit requests count ("shorter", "more fun", "fix it", "make it pop"). Also say whether it only changes words (wording, tone, length, simpler language) or also the design (layout, colors, fonts, shapes, sizes, positions), and whether it asks to add, find, swap or embed a video (YouTube or otherwise); a video request counts as related. Greetings, small talk, questions or requests about anything else don't ("hi", "pizza", "what should I do tomorrow?", "give me a name for a dog").
+
+The slide AI can't do some things. If the main thing the message asks for is one of these, set limit to its id (and related to true); otherwise limit is "":
+${limits.map((l) => `- ${l.id}: ${asString(l.what, 200)}`).join("\n") || "(none)"}`,
     user: `Training topic: ${asString(input.topic, 200)}
 Message: ${asString(input.request, 2000)}`,
     schema: obj({
       related: { type: "boolean" },
       wordingOnly: { type: "boolean", description: "true if the request only changes words, tone or length, not layout, colors, fonts, shapes or sizes" },
+      video: { type: "boolean", description: "true if the request asks to add, find, swap or embed a video" },
+      deckStyle: { type: "boolean", description: "true if the request changes the colors, fonts or overall look the same way everywhere (e.g. 'make it orange', 'use a serif font', 'darker background'), or adds the same decorative graphics to every slide (e.g. 'add star graphics', 'put hearts on the slides'), with nothing slide-specific like layout, positions or one slide's shapes" },
+      limit: { type: "string", enum: ["", ...limitIds], description: "id of the thing the AI can't do that the message mainly asks for, else \"\"" },
     }),
   });
 }
 
-const JOBS: Record<string, (input: Json) => Promise<unknown>> = { analyze, topics, subtopics, deck, slide, words, check };
+// 8. Pick the deck's design from the manager's instructions, before the deck
+// is written. Tries, in order: an existing theme as is, a theme with some
+// colors changed, then (only if the manager allows it) a fully custom palette
+// and fonts. It can also add decorative graphics (stars, hearts...) to every
+// slide, and it sees the earlier design requests of the session. The app checks text contrast and may send the result back once
+// with the problems.
+const PALETTE = ["bg", "ink", "title", "muted", "accent", "label", "card", "discussBg", "player"];
+
+async function design(input: Json) {
+  const themes = (Array.isArray(input.themes) ? input.themes : []) as Json[];
+  const ids = themes.map((t) => String(t.id));
+  const fonts = asStrings(input.fonts);
+  const allowCustom = input.allowCustom === true;
+  const motifs = asStrings(input.motifs).filter((m) => /^[a-z]+$/.test(m));
+  const history = asStrings(input.history).slice(-12);
+  const teamTheme = ids.includes(String(input.teamTheme)) ? String(input.teamTheme) : ids[0];
+  const previous = input.previous as Json | undefined;
+  const current = input.current as Json | undefined; // the deck's design now, when changing an existing deck
+  const hex = { type: "string", description: "6-digit hex without #, or \"\" to keep the theme's color" };
+
+  const out = await structured<{
+    mentioned: boolean;
+    tier: string;
+    theme: string;
+    name: string;
+    colors: Record<string, string>;
+    headFont: string;
+    bodyFont: string;
+    motif: string;
+    motifColor: string;
+    reason: string;
+  }>({
+    model: SONNET,
+    effort: "low",
+    maxTokens: 2000,
+    system: `You choose the visual design of a slide deck for a manager's team training, from what the manager wrote in "Anything the AI should know?". Only the look is your job: colors, mood, style, fonts. Ignore content instructions.
+
+If the instructions say nothing about the look, set mentioned to false, tier "theme", theme "${teamTheme}" (the team's default), everything else empty, and reason "".
+
+Otherwise set mentioned to true and use the FIRST of these that gives the manager what they asked for:
+1. tier "theme": one of the themes below already matches. All colors "", fonts "".
+2. tier "colors": the closest theme, with only the colors that need to change (usually accent, label, maybe title, card, discussBg). Colors you leave "" follow your new accent automatically. Fonts "".
+3. tier "custom": ${allowCustom ? "the request needs more than a few color changes (a different background, a different feel, or fonts). Start from the closest theme for its shapes, set every color, and pick fonts only from the font list." : "NOT allowed: the manager turned off new themes. Use tier 1 only, with the closest theme, and say in reason that turning on \"Let the AI create a new theme\" would match better if tier 1 isn't close."}${allowCustom ? "" : "\nWith new themes turned off, tier \"colors\" is not allowed either: only tier \"theme\"."}
+
+Colors (hex, no #): bg slide background, ink body text, title headings, muted subtitles and captions, accent shapes and bars, label small colored text and column headings, card column card fill, discussBg discussion box fill, player video frame.
+Text must be easy to read: ink, muted and label at least 4.5:1 contrast on bg, card and discussBg; title at least 3:1 on bg.
+
+Decorative graphics: ${allowCustom ? `if the manager asks for decorative shapes or graphics on the slides (e.g. "star graphics", "add some hearts", "sparkles"), set motif to the closest of: ${motifs.join(", ")}. They're drawn as a few small shapes in a corner of every slide, on top of any theme (tier "theme" with a motif is fine). Asking for graphics counts as asking about the look.
+A color named for the graphics ("black stars", "gold sparkles") goes in motifColor and colors ONLY the graphics: never change the theme's colors (accent or any other) to color the graphics, and never pick a different theme because of it. motifColor "" uses the accent${current ? " (or keeps the graphics' current color)" : ""}. A request that is only about graphics changes nothing else: same theme, colors "", fonts "". If nothing in the list is close, motif "" and say in reason which shapes you can add. ${current ? `"" keeps the deck's current graphics; "none" removes them (only when asked).` : `Otherwise motif "".`}` : `NOT allowed with new themes turned off: motif "". If the manager asks for graphics, say in reason that turning on "Let the AI create a new theme" would add them.`}
+
+name: for tier colors or custom, or any design with a motif, a short name for the design (1 or 2 words, e.g. "Citrus", "Starry Warm"); else "".
+reason: one plain sentence to the manager, under 20 words, saying what you picked and why (e.g. "You asked for orange, so I used Warm with a brighter orange."). Only talk about the look; never mention other parts of the instructions (videos, content, length), which other steps handle.`,
+    user: `Themes:
+${themes.map((t) => `- ${t.id} (${t.name}): ${t.about}. Colors ${JSON.stringify(t.colors)}. Fonts ${t.headFont} / ${t.bodyFont}.`).join("\n")}
+
+Font list: ${fonts.join(", ")}
+Training topic: ${asString(input.topic, 200)}
+
+${current ? `The deck already has a design: based on theme ${current.theme}${current.name ? `, customized as "${current.name}"` : ""}, colors ${JSON.stringify(current.colors)}, fonts ${current.headFont} / ${current.bodyFont}${current.motif ? `, graphics: ${current.motif}${current.motifColor ? ` in #${current.motifColor}` : " in the accent color"}` : ", no graphics"}. Change only what the manager asks for and keep the rest: usually the same base theme, with only the asked-for colors or fonts set. Set mentioned to true.
+
+` : ""}${history.length ? `Earlier design requests in this session and what you picked, oldest first. The newest request below usually builds on the last design (e.g. "more orange" means more orange than last time), unless it asks for something new; don't bring back what the manager moved away from:
+${history.map((h) => `- ${asString(h, 600)}`).join("\n")}
+
+` : ""}The manager's ${history.length ? "newest request" : "instructions"}: ${asString(input.instructions, 2000) || "(none)"}${previous ? `
+
+Your last answer had text that's hard to read. Keep the same idea but fix these:
+${asStrings(previous.problems).map((p) => `- ${p}`).join("\n")}
+Last answer: ${JSON.stringify(previous.result).slice(0, 3000)}` : ""}`,
+    schema: obj({
+      mentioned: { type: "boolean" },
+      tier: { type: "string", enum: allowCustom ? ["theme", "colors", "custom"] : ["theme"] },
+      theme: { type: "string", enum: ids },
+      name: str,
+      colors: obj(Object.fromEntries(PALETTE.map((k) => [k, hex]))),
+      headFont: { type: "string", enum: ["", ...fonts] },
+      bodyFont: { type: "string", enum: ["", ...fonts] },
+      motif: { type: "string", enum: allowCustom ? ["", "none", ...motifs] : [""] },
+      motifColor: { type: "string", description: "6-digit hex without #, only when a color is named for the graphics, else \"\"" },
+      reason: str,
+    }),
+  });
+
+  // Keep only what the tier allows, and only real hex colors.
+  const tier = allowCustom ? out.tier : "theme";
+  const colors = tier === "theme" ? {} : Object.fromEntries(Object.entries(out.colors).filter(([, v]) => /^[0-9a-f]{6}$/i.test(v)).map(([k, v]) => [k, v.toUpperCase()]));
+  const custom = tier === "custom";
+  return {
+    mentioned: out.mentioned,
+    tier: tier === "colors" && !Object.keys(colors).length ? "theme" : tier,
+    theme: out.theme,
+    name: tier === "theme" && !motifs.includes(out.motif) ? "" : out.name.trim(),
+    colors,
+    headFont: custom && fonts.includes(out.headFont) ? out.headFont : "",
+    bodyFont: custom && fonts.includes(out.bodyFont) ? out.bodyFont : "",
+    motif: allowCustom && (out.motif === "none" || motifs.includes(out.motif)) ? out.motif : "",
+    motifColor: allowCustom && /^[0-9a-f]{6}$/i.test(out.motifColor) ? out.motifColor.toUpperCase() : "",
+    reason: out.reason.trim(),
+  };
+}
+
+// 9. Revise with AI: "add a video". Decides which slide(s) get one and what
+// to search for (one slide, or with "All slides" the AI picks), then searches
+// YouTube and returns up to 3 checked videos per slide for the manager to pick.
+async function video(input: Json) {
+  const slides = (Array.isArray(input.slides) ? input.slides : []) as Json[];
+  const indexes = slides.map((s) => Number(s.index));
+  const all = input.scope === "all";
+  const plan = await structured<{ message: string; placements: { index: number; query: string; maxMinutes: number }[] }>({
+    model: SONNET,
+    effort: "low",
+    maxTokens: 2000,
+    system: `A manager editing the slides of a team training asked for a video. Decide ${all ? "which slides get a video (1 unless they ask for more; the slides where a video best supports the content, preferring slides with an empty video spot)" : "what video to find for this slide"} and, for each, a YouTube search query (specific, 3 to 8 words, about what that slide covers and what the manager asked for) and the longest the video should be in whole minutes (what the manager asked for, else that slide's minutes, at most 10). message: one short line to the manager about what you looked for, starting with a verb (e.g. "Looked for short videos on giving specific feedback").
+
+${rulesBlock(input)}`,
+    user: `Training topic: ${asString(input.topic, 200)}
+${all ? "Slides" : "The slide"}:
+${slides.map((s) => `- index ${s.index}: "${asString(s.title, 200)}" (${Number(s.minutes) || 2} min${s.hasVideo ? ", has a video" : ""}${s.hasSlot ? ", has an empty video spot" : ""}): ${asString(s.text, 600)}`).join("\n")}
+
+Manager's request: ${asString(input.request, 2000)}`,
+    schema: obj({
+      message: str,
+      placements: { type: "array", items: obj({ index: { type: "integer", enum: indexes }, query: str, maxMinutes: { type: "integer" } }) },
+    }),
+  });
+
+  // One slide: exactly that slide. All slides: the AI's picks, once each.
+  const seen = new Set<number>();
+  const placements = (all ? plan.placements : plan.placements.slice(0, 1).map((p) => ({ ...p, index: indexes[0] })))
+    .filter((p) => indexes.includes(p.index) && !seen.has(p.index) && seen.add(p.index))
+    .slice(0, 10);
+  if (!all && !placements.length && indexes.length) placements.push({ index: indexes[0], query: asString(input.request, 200), maxMinutes: 5 });
+
+  const topic = asString(input.topic, 200);
+  const candidates = await Promise.all(placements.map((p) => searchYouTube(topic, p.query, Math.max(1, Math.min(10, p.maxMinutes || 5)))));
+  const info = await checkVideos([...new Set(candidates.flat())]);
+  const used = new Set<string>(); // no video offered on two slides
+  return {
+    message: plan.message,
+    placements: placements.map((p, k) => {
+      const ids = rankVideos(candidates[k], info, Math.max(1, Math.min(10, p.maxMinutes || 5)), used).slice(0, 3);
+      ids.forEach((id) => used.add(id));
+      return {
+        index: p.index,
+        query: p.query,
+        options: ids.map((id) => {
+          const v = info.get(id)!;
+          return { url: `https://www.youtube.com/watch?v=${id}`, title: v.title, channel: v.channel, seconds: v.seconds, thumbnail: `https://i.ytimg.com/vi/${id}/mqdefault.jpg` };
+        }),
+      };
+    }),
+  };
+}
+
+const JOBS: Record<string, (input: Json) => Promise<unknown>> = { analyze, topics, subtopics, deck, slide, words, check, design, video };
 
 // ---------- HTTP ----------
 

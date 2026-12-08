@@ -695,6 +695,89 @@ export class PptxDoc {
     this.write(path, serialize(next));
   }
 
+  /**
+   * Put the YouTube video from the first slide of `src` (see videoSource in
+   * deck.ts) onto slide i. It goes where the slide's "Add a video here" spot
+   * is, else at `box` (points), else where it was in `src`. Returns the new
+   * shape's id. Used by Revise with AI and by manual video embedding.
+   */
+  insertVideo(i: number, src: PptxDoc, box?: { x: number; y: number; w: number; h: number }): string {
+    const path = this.slidePaths()[i];
+    const srcPath = src.slidePaths()[0];
+    const pic = Array.from(parse(src.read(srcPath)).getElementsByTagNameNS(NS.p, "pic")).find((p) => p.getElementsByTagNameNS(NS.a, "videoFile").length);
+    if (!pic) throw new Error("There's no video to add.");
+    const srcRels = Array.from(src.rels(srcPath).getElementsByTagName("Relationship"));
+    const rels = this.rels(path);
+    const used = new Set(Array.from(rels.getElementsByTagName("Relationship")).map((r) => r.getAttribute("Id")));
+    const newRelId = () => {
+      let n = 1;
+      while (used.has(`rId${n}`)) n++;
+      used.add(`rId${n}`);
+      return `rId${n}`;
+    };
+
+    const doc = parse(this.read(path));
+    const tree = doc.getElementsByTagNameNS(NS.p, "spTree")[0];
+    if (!tree) throw new Error("That slide can't hold a video.");
+    const node = doc.importNode(pic, true) as Element;
+
+    // Bring the video link and the cover picture along under new ids.
+    const refs: [Element | undefined, string][] = [
+      [node.getElementsByTagNameNS(NS.a, "videoFile")[0], "link"],
+      [node.getElementsByTagNameNS(NS.a, "blip")[0], "embed"],
+    ];
+    for (const [el, attr] of refs) {
+      const rel = el && srcRels.find((r) => r.getAttribute("Id") === el.getAttributeNS(NS.r, attr));
+      if (!el || !rel) continue;
+      const copy = rels.importNode(rel, true) as Element;
+      const id = newRelId();
+      copy.setAttribute("Id", id);
+      if (rel.getAttribute("TargetMode") !== "External") {
+        const part = resolve(srcPath, rel.getAttribute("Target") ?? "");
+        const ext = part.slice(part.lastIndexOf("."));
+        const name = `ppt/media/video${Date.now()}${Math.floor(Math.random() * 1e6)}${ext}`;
+        this.zip.file(name, src.zip.file(part)!.async("uint8array"));
+        copy.setAttribute("Target", relTarget(path, name));
+        this.ensureDefault(ext.slice(1), src);
+      }
+      rels.documentElement.appendChild(copy);
+      el.setAttributeNS(NS.r, `r:${attr}`, id);
+    }
+
+    // A fresh shape id, one above the highest on the slide.
+    const id = String(Math.max(0, ...Array.from(doc.getElementsByTagNameNS(NS.p, "cNvPr")).map((c) => Number(c.getAttribute("id")) || 0)) + 1);
+    const cNvPr = node.getElementsByTagNameNS(NS.p, "cNvPr")[0];
+    cNvPr?.setAttribute("id", id);
+    cNvPr?.setAttribute("name", "sp:video");
+
+    const off = node.getElementsByTagNameNS(NS.a, "off")[0];
+    const ext = node.getElementsByTagNameNS(NS.a, "ext")[0];
+    const slot = Array.from(tree.children).find((el) => el.getElementsByTagNameNS(NS.p, "cNvPr")[0]?.getAttribute("name") === "videoslot");
+    if (slot) {
+      const sOff = slot.getElementsByTagNameNS(NS.a, "off")[0];
+      const sExt = slot.getElementsByTagNameNS(NS.a, "ext")[0];
+      for (const a of ["x", "y"]) off?.setAttribute(a, sOff?.getAttribute(a) ?? "0");
+      for (const a of ["cx", "cy"]) ext?.setAttribute(a, sExt?.getAttribute(a) ?? "0");
+      tree.replaceChild(node, slot);
+    } else {
+      if (box) {
+        off?.setAttribute("x", String(Math.round(box.x * EMU)));
+        off?.setAttribute("y", String(Math.round(box.y * EMU)));
+        ext?.setAttribute("cx", String(Math.round(box.w * EMU)));
+        ext?.setAttribute("cy", String(Math.round(box.h * EMU)));
+      }
+      tree.appendChild(node);
+    }
+    this.write(relsOf(path), serialize(rels));
+    this.write(path, serialize(doc));
+    return id;
+  }
+
+  /** Whether slide i has an "Add a video here" spot waiting for a video. */
+  hasVideoSlot(i: number) {
+    return /name="videoslot"/.test(this.slideXml(i));
+  }
+
   private ensureDefault(ext: string, from: PptxDoc) {
     const ct = parse(this.read("[Content_Types].xml"));
     if (Array.from(ct.getElementsByTagName("Default")).some((d) => d.getAttribute("Extension")?.toLowerCase() === ext.toLowerCase())) return;

@@ -7,7 +7,7 @@
 // losing text edits. See pptxDoc.ts for reading and editing the file.
 
 import type { Slide } from "./data";
-import { themes, type Deco, type LayoutId, type ThemeId, type TransitionId } from "./themes";
+import { themes, type Deco, type LayoutId, type Theme, type ThemeId, type TransitionId } from "./themes";
 
 export type DeckSlide = {
   layout: LayoutId;
@@ -20,6 +20,7 @@ export type DeckSlide = {
   left?: { heading: string; bullets: string[] };
   right?: { heading: string; bullets: string[] };
   video?: { title: string; url: string };
+  videoQuery?: string; // what to look for, when no video was found yet
   notes: string;
   minutes: number;
 };
@@ -51,6 +52,11 @@ function drawDeco(pptx: Pptx, slide: PSlide, d: Deco) {
       line: d.line ? { color: d.line, width: d.lineW ?? 1, transparency: alpha } : { type: "none" },
       objectName: "deco",
     });
+  } else if (d.kind === "shape") {
+    slide.addShape(d.geom, {
+      x: d.x * U, y: d.y * U, w: d.size * U, h: d.size * U, rotate: d.rotate ?? 0,
+      fill: { color: d.fill, transparency: alpha }, line: { type: "none" }, objectName: "deco",
+    });
   } else {
     const xs = d.points.map((p) => p[0]);
     const ys = d.points.map((p) => p[1]);
@@ -64,8 +70,8 @@ function drawDeco(pptx: Pptx, slide: PSlide, d: Deco) {
   }
 }
 
-function addSlide(pptx: Pptx, s: DeckSlide, themeId: ThemeId) {
-  const t = themes[themeId];
+function addSlide(pptx: Pptx, s: DeckSlide, t: Theme) {
+  const themeId = t.id;
   const slide = pptx.addSlide();
   slide.background = { color: t.bg };
   for (const d of t.deco(s.layout)) drawDeco(pptx, slide, d);
@@ -102,7 +108,7 @@ function addSlide(pptx: Pptx, s: DeckSlide, themeId: ThemeId) {
       const x = left + k * (cw + gap);
       if (t.cardShadow) slide.addShape(pptx.ShapeType.roundRect, { x: x + 0.08, y: 2.18, w: cw, h: 4.4, rectRadius: 0.15, fill: { color: t.cardShadow }, line: { type: "none" }, objectName: "deco" });
       slide.addShape(t.rounded ? pptx.ShapeType.roundRect : pptx.ShapeType.rect, {
-        x, y: 2.1, w: cw, h: 4.4, rectRadius: 0.15, fill: { color: t.card }, line: themeId === "calm" ? { color: "D9D2EA", width: 1 } : { type: "none" }, objectName: "deco",
+        x, y: 2.1, w: cw, h: 4.4, rectRadius: 0.15, fill: { color: t.card }, line: t.cardLine ? { color: t.cardLine, width: 1 } : { type: "none" }, objectName: "deco",
       });
       slide.addText(col?.heading ?? "", { ...head, x: x + 0.3, y: 2.35, w: cw - 0.6, h: 0.5, fontSize: 20, color: t.label, bold: true, objectName: `sp:${side}h` });
       slide.addText(bulletRuns(col?.bullets ?? [], 18), { ...body, x: x + 0.3, y: 2.95, w: cw - 0.6, h: 3.35, fit: "shrink", objectName: `sp:${side}b` });
@@ -117,7 +123,21 @@ function addSlide(pptx: Pptx, s: DeckSlide, themeId: ThemeId) {
   } else {
     titleBox();
     const link = s.video ? youtubeEmbed(s.video.url) : null;
-    if (link) slide.addMedia({ type: "online", link, x: left, y: 2.05, w: Math.min(w, 7.7), h: Math.min(w, 7.7) * 0.5625, objectName: "sp:video" });
+    const vw = Math.min(w, 7.7);
+    if (link) slide.addMedia({ type: "online", link, x: left, y: 2.05, w: vw, h: vw * 0.5625, objectName: "sp:video" });
+    else {
+      // No video yet: a dashed spot the manager (or the AI) can fill in the editor.
+      slide.addText(
+        [
+          { text: "Add a video here", options: { bold: true, fontSize: 20, color: t.label, breakLine: true } },
+          { text: s.videoQuery ? `Suggested search: ${s.videoQuery}` : "No checked video was found for this slide.", options: { fontSize: 14, color: t.muted } },
+        ],
+        {
+          fontFace: t.bodyFont, x: left, y: 2.05, w: vw, h: vw * 0.5625, align: "center", valign: "middle", margin: 12,
+          fill: { color: t.card }, line: { color: t.accent, width: 1.5, dashType: "dash" }, objectName: "videoslot",
+        },
+      );
+    }
     if (s.video) slide.addText([{ text: s.video.title, options: { hyperlink: { url: s.video.url } } }, { text: " · YouTube. Plays in PowerPoint for Microsoft 365." }], {
       ...body, x: left, y: 6.55, w, h: 0.4, fontSize: 12, color: t.muted, objectName: "sp:videocap",
     });
@@ -125,22 +145,28 @@ function addSlide(pptx: Pptx, s: DeckSlide, themeId: ThemeId) {
   slide.addNotes(s.notes || " ");
 }
 
-/** Build the deck in a theme. Returns the .pptx bytes with the transition applied. */
-export async function buildDeck(slides: DeckSlide[], themeId: ThemeId, transition: TransitionId, title: string): Promise<Uint8Array> {
+/** Build the deck in a theme (or a custom design, see resolveTheme). Returns the .pptx bytes with the transition applied. */
+export async function buildDeck(slides: DeckSlide[], theme: ThemeId | Theme, transition: TransitionId, title: string): Promise<Uint8Array> {
+  const t = typeof theme === "string" ? themes[theme] : theme;
   const { default: PptxGenJS } = await import("pptxgenjs");
   const pptx = new PptxGenJS();
   pptx.layout = "LAYOUT_WIDE";
   pptx.title = title;
-  pptx.theme = { headFontFace: themes[themeId].headFont, bodyFontFace: themes[themeId].bodyFont };
-  for (const s of slides) addSlide(pptx, s, themeId);
+  pptx.theme = { headFontFace: t.headFont, bodyFontFace: t.bodyFont };
+  for (const s of slides) addSlide(pptx, s, t);
   const bytes = (await pptx.write({ outputType: "uint8array" })) as Uint8Array;
   const { PptxDoc } = await import("./pptxDoc");
   const doc = await PptxDoc.load(bytes);
   doc.setTransition(transition);
   // Capitals are a font setting (PowerPoint's "All Caps"), not typed in, so
   // switching to a theme without them gives back normal case.
-  doc.setAllCaps(themes[themeId].headCaps ? ["sp:title", "sp:kicker"] : ["sp:kicker"]);
+  doc.setAllCaps(t.headCaps ? ["sp:title", "sp:kicker"] : ["sp:kicker"]);
   return doc.save();
+}
+
+/** A one-slide deck holding just this video, for PptxDoc.insertVideo. */
+export function videoSource(video: { title: string; url: string }): Promise<Uint8Array> {
+  return buildDeck([{ layout: "video", kind: "video", title: video.title, video, notes: "", minutes: 1 }], "clean", "none", video.title);
 }
 
 /** The old in-app slide format (sample data) as a deck plan. */

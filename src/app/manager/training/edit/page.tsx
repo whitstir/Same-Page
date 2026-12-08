@@ -10,11 +10,13 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useStore } from "@/lib/store";
 import type { Slide } from "@/lib/data";
-import { activeRules, aiErrorMessage, useAI } from "@/lib/ai";
+import { activeRules, aiErrorMessage, useAI, type VideoOption } from "@/lib/ai";
+import { chooseDesign, describeDesign } from "@/lib/design";
+import { aiLimits, type AiLimit, type LimitAction } from "@/lib/aiLimits";
 import { downloadBytes, summarize, useDeck } from "@/lib/deckStore";
-import { PptxDoc, type SlideOp } from "@/lib/pptxDoc";
-import { buildDeck } from "@/lib/deck";
-import { themeList, themes, transitionList, type ThemeId, type TransitionId } from "@/lib/themes";
+import { PptxDoc, type SlideOp, type SlideVideo } from "@/lib/pptxDoc";
+import { buildDeck, videoSource } from "@/lib/deck";
+import { resolveTheme, themeList, themes, transitionList, type CustomDesign, type ThemeId, type TransitionId } from "@/lib/themes";
 import { btn, btnSm, inputCls, MinutesInput, Modal, PageHeader } from "@/components/ui";
 import { Icon } from "@/components/Icon";
 import { SlideRender } from "@/components/SlideRender";
@@ -51,17 +53,45 @@ const boxLabels: Record<string, string> = {
   videocap: "Video caption",
 };
 
+/** A shape's own name as a field label, in sentence case like the others:
+ * "closing label", "closing_label" or "closingLabel" → "Closing label". */
+function fieldLabel(name: string): string {
+  // Split camelCase only in one-word names, so "YouTube link" stays whole.
+  const words = (/\s/.test(name.trim()) ? name : name.replace(/([a-z])([A-Z])/g, "$1 $2"))
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    // "Label" → "label", but "Q&A", "YouTube" and "AI" stay as they are.
+    .replace(/\b([A-Z])([a-z]+)\b/g, (_, a: string, b: string) => a.toLowerCase() + b);
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 // How long the AI usually takes per batch of 3 slides: wording-only edits are
 // quicker than design changes.
 const estimate = (slides: number, wording = false) => Math.ceil(slides / 3) * (wording ? 6 : 12);
 
-// A suggested change: design changes (ops) or new words for some text boxes.
-type Change = { kind: "design"; ops: SlideOp[] } | { kind: "words"; boxes: { id: string; text: string }[]; notes: string | null };
-type Proposal = { path: string; index: number; base: string; change: Change; summary: string; preview: Uint8Array | null };
+const clock = (secs: number | null) => (secs === null ? "" : `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`);
+
+// A suggested change: design changes (ops), new words for some text boxes, or
+// a video put on the slide (from `src`, at `box` or the slide's video spot),
+// plus the design changes that make room for it.
+type Box = { x: number; y: number; w: number; h: number };
+type Change =
+  | { kind: "design"; ops: SlideOp[] }
+  | { kind: "words"; boxes: { id: string; text: string }[]; notes: string | null }
+  | { kind: "video"; src: PptxDoc; box?: Box; ops: SlideOp[] };
+type Proposal = { path: string; index: number; base: string; change: Change; summary: string; preview: Uint8Array | null; previewVideo?: SlideVideo | null };
+// Videos the AI found for one slide, for the manager to pick from.
+type VideoPick = { path: string; index: number; base: string; query: string; options: VideoOption[]; chosen?: string; working?: boolean };
+// An "All slides" change to colors or fonts, as a new look for the whole deck.
+type DeckLook = { choice: ThemeChoice; preview: Uint8Array | null; slide: number };
 type ChatItem = {
   from: "you" | "ai";
   text: string;
   proposal?: Proposal;
+  videoPick?: VideoPick;
+  deckLook?: DeckLook;
+  limit?: AiLimit; // something the AI can't do: its reply and a button to do it another way
   resolved?: "accepted" | "rejected";
   pending?: boolean;
   error?: boolean;
@@ -97,7 +127,7 @@ function Editor() {
   const [bannerHidden, setBannerHidden] = useState(false);
   const [busy, setBusy] = useState(""); // theme rebuild / upload in progress
   const [upload, setUpload] = useState<File | null>(null);
-  const [themeAsk, setThemeAsk] = useState<{ theme: ThemeId; slides: number[] } | null>(null);
+  const [themeAsk, setThemeAsk] = useState<{ choice: ThemeChoice; slides: number[] } | null>(null);
   const [scheduling, setScheduling] = useState(false);
   const [picker, setPicker] = useState<null | "theme" | "transition">(null);
   const [problem, setProblem] = useState("");
@@ -171,11 +201,12 @@ function Editor() {
   const total = t.slides.reduce((a, s) => a + s.minutes, 0);
   const uploaded = t.source === "uploaded";
   const themeId: ThemeId = t.theme ?? team.theme;
+  const look = resolveTheme(themeId, t.design); // the theme with the AI's custom design, if any
   const transition = doc ? doc.transition() : "none";
   const themeInfo = uploaded
     ? null
     : (() => {
-        const th = themes[themeId];
+        const th = look;
         return { name: th.name, headFont: th.headFont, bodyFont: th.bodyFont, colors: { background: th.bg, text: th.ink, title: th.title, accent: th.accent, label: th.label, card: th.card } };
       })();
 
@@ -183,7 +214,12 @@ function Editor() {
 
   const applyChange = (d: PptxDoc, index: number, c: Change) => {
     if (c.kind === "design") d.applyOps(index, c.ops);
-    else {
+    else if (c.kind === "video") {
+      // Same slide as when the suggestion was made, so the new shape gets the
+      // same id and the room-making changes still point at the right shapes.
+      d.insertVideo(index, c.src, c.box);
+      if (c.ops.length) d.applyOps(index, c.ops);
+    } else {
       for (const b of c.boxes) d.setText(index, b.id, b.text);
       if (c.notes !== null) d.setNotes(index, c.notes);
     }
@@ -196,15 +232,35 @@ function Editor() {
     return copy.save();
   };
 
+  // Everything asked so far in this session and what came of it, oldest
+  // first, so a new edit doesn't undo or bring back an earlier one. Not shown
+  // to the manager.
+  const history = (): string[] => {
+    const out: string[] = [];
+    let asked = "";
+    for (const c of chat) {
+      if (c.from === "you") {
+        asked = c.text;
+        continue;
+      }
+      if (c.pending || c.error) continue;
+      const state = (resolved: ChatItem["resolved"], stale: boolean) => resolved ?? (stale ? "not applied: the slide changed first" : "pending");
+      if (c.proposal) out.push(`"${asked}": slide ${c.proposal.index + 1}, ${c.proposal.summary} (${state(c.resolved, isOutdated(c.proposal))})`);
+      else if (c.deckLook) out.push(`"${asked}": whole deck, ${c.text}; design: ${describeDesign(c.deckLook.choice.theme, c.deckLook.choice.design)} (${state(c.resolved, false)})`);
+      else if (c.videoPick) out.push(`"${asked}": slide ${c.videoPick.index + 1}, offered videos (${c.videoPick.chosen ? "one was picked" : "none picked yet"})`);
+    }
+    return out;
+  };
+
   const runSlide = async (index: number, request: string, wording: boolean): Promise<ChatItem> => {
     if (!doc) throw new Error("The slides are still loading.");
     const path = doc.slidePaths()[index];
     const base = doc.slideXml(index);
-    const common = { topic: t.topic, outline: Array.from({ length: doc.count }, (_, k) => doc.title(k)), index, request, rules };
+    const common = { topic: t.topic, outline: Array.from({ length: doc.count }, (_, k) => doc.title(k)), index, request, rules, history: history() };
     let change: Change;
     let summary: string;
     if (wording) {
-      const boxes = doc.textBoxes(index).map((b) => ({ id: b.id, label: boxLabels[b.name.slice(3).split("@")[0]] ?? b.name, text: b.text }));
+      const boxes = doc.textBoxes(index).map((b) => ({ id: b.id, label: boxLabels[b.name.slice(3).split("@")[0]] ?? fieldLabel(b.name), text: b.text }));
       const out = await ai.run("words", { ...common, boxes, notes: doc.notes(index) });
       change = { kind: "words", boxes: out.boxes.filter((b) => boxes.some((x) => x.id === b.id)), notes: out.notes };
       summary = out.summary;
@@ -234,11 +290,32 @@ function Editor() {
     let wording = kind !== "chat";
     if (kind === "chat") {
       const verdict = await ai
-        .run("check", { topic: t.topic, request })
-        .catch(() => ({ related: true, wordingOnly: false }));
+        .run("check", { topic: t.topic, request, limits: aiLimits.map(({ id, what }) => ({ id, what })) })
+        .catch(() => ({ related: true, wordingOnly: false, video: false, deckStyle: false, limit: "" }));
       wording = verdict.wordingOnly;
+      // Something the AI can't do: say so, and where to do it instead.
+      const limit = aiLimits.find((l) => l.id === verdict.limit);
+      if (limit) {
+        setChat((c) => [...c.filter((x) => !x.pending), { from: "ai", text: limit.reply, limit }]);
+        setAiBusy(null);
+        return;
+      }
       if (!verdict.related) {
         setChat((c) => [...c.filter((x) => !x.pending), { from: "ai", text: "Please input an instruction related to the slides." }]);
+        setAiBusy(null);
+        return;
+      }
+      // The same color or font change on every slide becomes the deck's own
+      // design, so new slides, later edits and theme changes all keep it.
+      if (verdict.deckStyle && which === "all" && !uploaded) {
+        const replies = await proposeLook(request).catch((e): ChatItem[] => [{ from: "ai", text: aiErrorMessage(e), error: true }]);
+        setChat((c) => [...c.filter((x) => !x.pending), ...replies]);
+        setAiBusy(null);
+        return;
+      }
+      if (verdict.video) {
+        const replies = await findVideos(request, which).catch((e): ChatItem[] => [{ from: "ai", text: aiErrorMessage(e), error: true }]);
+        setChat((c) => [...c.filter((x) => !x.pending), ...replies]);
         setAiBusy(null);
         return;
       }
@@ -257,6 +334,105 @@ function Editor() {
     setAiBusy(null);
   };
 
+  // The buttons under "I can't do that" replies.
+  const limitAction = async (a: LimitAction) => {
+    if (a === "transition") setPicker("transition");
+    else if (a === "schedule") setScheduling(true);
+    else if (a === "edit") setEditOpen(true);
+    else if (a === "duplicate" && doc) {
+      apply((d) => d.duplicate(i), (m) => [...m.slice(0, i + 1), { ...m[i] }, ...m.slice(i + 1)], true);
+      setSel(i + 1);
+    } else if (a === "download") {
+      await flush();
+      const b = await doc?.save();
+      if (b) downloadBytes(b, t.topic);
+    }
+  };
+
+  // A new look for the whole deck from the request, built on the current one.
+  const proposeLook = async (request: string): Promise<ChatItem[]> => {
+    if (!doc) throw new Error("The slides are still loading.");
+    const d = await chooseDesign(ai.run, { instructions: request, topic: t.topic, allowCustom: true, teamTheme: team.theme, current: { theme: themeId, design: t.design }, history: history().filter((h) => h.includes(": whole deck, ")) });
+    if (!d) return [{ from: "ai", text: "I couldn't tell what look you want. Try naming colors or fonts." }];
+    const choice: ThemeChoice = { theme: d.theme, design: d.custom ?? undefined };
+    const plan = doc.plan(i, t.slides[i]?.minutes ?? 2, t.slides[i]?.kind ?? "idea");
+    const preview = plan ? await buildDeck([plan], resolveTheme(choice.theme, choice.design), "none", t.topic) : null;
+    const text = `New look for every slide: ${d.custom ? `Custom: ${d.custom.name}` : themes[d.theme].name}${d.reason ? `. ${d.reason.replace(/\.$/, "")}` : ""}${d.autoFixed ? ". Some text colors were adjusted to be easy to read" : ""}`;
+    return [{ from: "ai", text, deckLook: { choice, preview, slide: i } }];
+  };
+
+  // "Add a video": the AI picks the slide(s) (with All slides) and finds up to
+  // 3 checked videos for each; the manager picks one per slide.
+  const findVideos = async (request: string, which: "slide" | "all"): Promise<ChatItem[]> => {
+    if (!doc) throw new Error("The slides are still loading.");
+    const targets = which === "all" ? Array.from({ length: doc.count }, (_, k) => k) : [i];
+    const slides = targets.map((n) => ({
+      index: n,
+      title: doc.title(n),
+      text: doc.textBoxes(n).map((b) => b.text).join(" / ").slice(0, 600),
+      minutes: t.slides[n]?.minutes ?? 2,
+      hasVideo: !!doc.video(n),
+      hasSlot: doc.hasVideoSlot(n),
+    }));
+    const out = await ai.run("video", { request, topic: t.topic, scope: which, slides, rules });
+    const paths = doc.slidePaths();
+    const items: ChatItem[] = out.message ? [{ from: "ai", text: out.message.replace(/\.$/, "") + "." }] : [];
+    for (const p of out.placements) {
+      if (!p.options.length) {
+        items.push({ from: "ai", text: `Slide ${p.index + 1}: I couldn't find a checked video for "${p.query}". Try other words, or ask for a shorter video.` });
+      } else {
+        items.push({
+          from: "ai",
+          text: `Slide ${p.index + 1}: pick a video`,
+          videoPick: { path: paths[p.index], index: p.index, base: doc.slideXml(p.index), query: p.query, options: p.options },
+        });
+      }
+    }
+    if (!out.placements.length) items.push({ from: "ai", text: "I couldn't tell which slide should get a video. Pick a slide and ask again with This slide." });
+    return items;
+  };
+
+  // Put the picked video on a copy of the slide. With no video spot on the
+  // slide, the design AI rearranges it to make room. The result is a normal
+  // suggestion to apply or dismiss.
+  const pickVideo = async (k: number, option: VideoOption) => {
+    const vp = chat[k]?.videoPick;
+    if (!doc || !vp || vp.working || isOutdated(vp)) return;
+    const mark = (patch: Partial<VideoPick>) =>
+      setChat((cs) => cs.map((c, j) => (j === k && c.videoPick ? { ...c, videoPick: { ...c.videoPick, ...patch } } : c)));
+    mark({ chosen: option.url, working: true });
+    try {
+      const src = await PptxDoc.load(await videoSource(option));
+      const copy = await PptxDoc.load(await doc.save());
+      const at = copy.slidePaths().indexOf(vp.path);
+      const size = copy.describe(at);
+      const box = copy.hasVideoSlot(at) ? undefined : { x: size.width * 0.52, y: size.height * 0.26, w: size.width * 0.43, h: size.width * 0.43 * 0.5625 };
+      const id = copy.insertVideo(at, src, box);
+      let ops: SlideOp[] = [];
+      if (box) {
+        const out = await ai.run("slide", {
+          topic: t.topic,
+          outline: Array.from({ length: copy.count }, (_, n) => copy.title(n)),
+          index: at,
+          rules,
+          ...copy.describe(at),
+          theme: themeInfo,
+          history: history(),
+          request: `A YouTube video (shape ${id}) was just put on the right side of this slide. Rearrange the slide so the video and all the text fit without overlapping and stay easy to read, for example text on the left and the video on the right, or the video under the title. Keep the video 16:9 and at least 300 pt wide. Don't delete or reword anything.`,
+        });
+        ops = out.ops;
+        copy.applyOps(at, ops);
+      }
+      const summary = `Add "${option.title}"${box ? " and make room for it" : ""}`;
+      const proposal: Proposal = { path: vp.path, index: at, base: vp.base, change: { kind: "video", src, box, ops }, summary, preview: await copy.save(), previewVideo: copy.video(at) };
+      mark({ working: false });
+      setChat((cs) => [...cs, { from: "ai", text: summary, proposal }]);
+    } catch (e) {
+      mark({ working: false, chosen: undefined });
+      setChat((cs) => [...cs, { from: "ai", text: aiErrorMessage(e), error: true }]);
+    }
+  };
+
   const regenerate = "Rewrite this slide from scratch with fresh wording and a different angle. Keep its purpose and timing, and keep it fitting the deck's design.";
 
   const send = () => {
@@ -267,7 +443,7 @@ function Editor() {
   };
 
   // A suggestion can be applied while its slide hasn't changed since it was made.
-  const isOutdated = (p: Proposal) => {
+  const isOutdated = (p: { path: string; base: string }) => {
     if (!doc) return true;
     const at = doc.slidePaths().indexOf(p.path);
     return at < 0 || doc.slideXml(at) !== p.base;
@@ -280,7 +456,7 @@ function Editor() {
       if (isOutdated(p)) return;
       const at = doc.slidePaths().indexOf(p.path);
       try {
-        apply((d) => applyChange(d, at, p.change), (m) => m.map((s, n) => (n === at && p.change.kind === "design" ? { ...s, custom: true } : s)), true);
+        apply((d) => applyChange(d, at, p.change), (m) => m.map((s, n) => (n === at && p.change.kind !== "words" ? { ...s, custom: true } : s)), true);
       } catch (e) {
         setProblem(aiErrorMessage(e));
         return;
@@ -297,15 +473,15 @@ function Editor() {
 
   // ---------- deck settings ----------
 
-  const pickTheme = (next: ThemeId) => {
-    if (!doc || next === themeId) return;
+  const pickTheme = (next: ThemeChoice) => {
+    if (!doc || (next.theme === themeId && next.design === t.design)) return;
     // Warn only when AI-redesigned slides would lose their design.
     const replaced = t.slides.map((s, k) => (s.custom && doc.plan(k, s.minutes, s.kind) ? k + 1 : 0)).filter(Boolean);
-    if (replaced.length) setThemeAsk({ theme: next, slides: replaced });
+    if (replaced.length) setThemeAsk({ choice: next, slides: replaced });
     else changeTheme(next);
   };
 
-  const changeTheme = async (next: ThemeId) => {
+  const changeTheme = async (next: ThemeChoice) => {
     if (!doc || uploaded) return;
     setThemeAsk(null);
     setBusy("Changing the theme…");
@@ -315,14 +491,15 @@ function Editor() {
       for (let k = 0; k < doc.count; k++) {
         const plan = doc.plan(k, t.slides[k]?.minutes ?? 2, t.slides[k]?.kind ?? "idea");
         if (!plan) continue; // slides without their named text boxes keep their own design
-        const one = await PptxDoc.load(await buildDeck([plan], next, "none", t.topic));
+        const one = await PptxDoc.load(await buildDeck([plan], resolveTheme(next.theme, next.design), "none", t.topic));
         await doc.graft(k, one);
         rebuilt.push(k);
       }
       await deck.commit();
       updateTraining(t.id, (x) => ({
         ...x,
-        theme: next,
+        theme: next.theme,
+        design: next.design,
         slides: summarize(doc, x.slides.map((s, k) => (rebuilt.includes(k) ? { ...s, custom: false } : s))),
       }));
     } catch (e) {
@@ -351,6 +528,7 @@ function Editor() {
         ...x,
         source: "uploaded",
         theme: undefined,
+        design: undefined,
         transition: d.transition(),
         slides: summarize(d, Array.from({ length: d.count }, () => ({ kind: "idea", title: "", bullets: [], notes: "", minutes: per }))),
       }));
@@ -469,6 +647,14 @@ function Editor() {
           )}
         </div>
       </div>
+      {t.notice && (
+        <p role="status" className="mx-auto flex max-w-[1440px] items-center gap-2 px-4 pt-2 text-sm text-warn sm:px-6">
+          {t.notice}
+          <button type="button" className={btn.ghost + " min-h-9 px-2"} onClick={() => updateTraining(t.id, (x) => ({ ...x, notice: undefined }))}>
+            Dismiss
+          </button>
+        </p>
+      )}
       {problem && (
         <p role="alert" className="mx-auto flex max-w-[1440px] items-center gap-2 px-4 pt-2 text-sm text-danger sm:px-6">
           {problem}
@@ -589,7 +775,7 @@ function Editor() {
               <div id="slide-fields" className="mx-auto grid w-full max-w-3xl gap-4 rounded-md border border-line bg-surface p-5 sm:grid-cols-[1fr_120px]">
                 {boxes.map((b, k) => {
                   const role = b.name.startsWith("sp:") ? b.name.slice(3).split("@")[0] : "";
-                  const label = boxLabels[role] ?? (b.name && !/^(TextBox|Text Placeholder|Title|Content Placeholder|Subtitle|Object)\s*\d*$/i.test(b.name) ? b.name : `Text box ${k + 1}`);
+                  const label = boxLabels[role] ?? (b.name && !/^(TextBox|Text Placeholder|Title|Content Placeholder|Subtitle|Object)\s*\d*$/i.test(b.name) ? fieldLabel(b.name) : `Text box ${k + 1}`);
                   return (
                     <label key={b.id} className={"flex flex-col gap-1.5 text-sm font-medium " + (k === 0 ? "" : "sm:col-span-2")}>
                       {label}
@@ -661,7 +847,7 @@ function Editor() {
                 <Icon name="send" size={16} />
               </button>
             </div>
-            <p className="text-xs text-muted">The AI can change wording and design: layout, colors, fonts and shapes.</p>
+            <p className="text-xs text-muted">The AI can change wording and design (layout, colors, fonts and shapes) and add YouTube videos.</p>
           </form>
           {pending > 1 && (
             <div className="border-b border-line px-4 py-2">
@@ -683,6 +869,97 @@ function Editor() {
                     {c.text}
                   </div>
                 );
+              if (c.limit) {
+                const action = c.limit.action;
+                return (
+                  <div key={k} role="status" className="flex flex-col items-start gap-2 rounded-md border border-line px-3 py-2 text-sm text-muted">
+                    {c.text}
+                    {action && (
+                      <button type="button" className={btnSm.secondary} disabled={!doc || (action.id === "transition" && !!busy)} onClick={() => limitAction(action.id)}>
+                        {action.label}
+                      </button>
+                    )}
+                  </div>
+                );
+              }
+              if (c.deckLook) {
+                const look = c.deckLook;
+                return (
+                  <div key={k} className="flex flex-col gap-2 rounded-md border border-line bg-canvas p-3 text-sm">
+                    <div className="font-medium">{c.text}</div>
+                    <div className="grid grid-cols-2 gap-2 text-xs text-muted">
+                      <figure className="m-0 flex flex-col gap-1">
+                        <SlideRender bytes={deck.bytes} index={Math.min(look.slide, count - 1)} />
+                        <figcaption>Now</figcaption>
+                      </figure>
+                      <figure className="m-0 flex flex-col gap-1">
+                        <SlideRender bytes={look.preview} index={0} />
+                        <figcaption>Suggested (slide {look.slide + 1})</figcaption>
+                      </figure>
+                    </div>
+                    {c.resolved ? (
+                      <div className="text-xs font-medium text-muted">{c.resolved === "accepted" ? "Applied to every slide" : "Dismissed"}</div>
+                    ) : (
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          className={btnSm.primary}
+                          disabled={!!busy}
+                          onClick={() => {
+                            setChat((cs) => cs.map((x, j) => (j === k ? { ...x, resolved: "accepted" } : x)));
+                            pickTheme(look.choice);
+                          }}
+                        >
+                          Apply to all slides
+                        </button>
+                        <button type="button" className={btnSm.secondary} onClick={() => setChat((cs) => cs.map((x, j) => (j === k ? { ...x, resolved: "rejected" } : x)))}>
+                          Dismiss
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+              if (c.videoPick) {
+                const vp = c.videoPick;
+                const stale = isOutdated(vp);
+                return (
+                  <div key={k} className="flex flex-col gap-2 rounded-md border border-line bg-canvas p-3 text-sm">
+                    <div className="font-medium">{c.text}</div>
+                    <div className="text-xs text-muted">Searched for: {vp.query}</div>
+                    <ul className="flex flex-col gap-2">
+                      {vp.options.map((o) => {
+                        const on = vp.chosen === o.url;
+                        return (
+                          <li key={o.url} className={"flex gap-2 rounded-md border p-2 " + (on ? "border-brand bg-brand-wash" : "border-line bg-surface")}>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={o.thumbnail} alt="" className="h-[54px] w-24 flex-none rounded object-cover" />
+                            <div className="flex min-w-0 flex-1 flex-col gap-1">
+                              <span className="line-clamp-2 font-medium">{o.title}</span>
+                              <span className="text-xs text-muted">{[o.channel, clock(o.seconds)].filter(Boolean).join(" · ")}</span>
+                              <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                {on && vp.working ? (
+                                  <span className="flex items-center gap-1.5 text-xs font-medium text-muted">
+                                    <Spinner /> Adding it to the slide…
+                                  </span>
+                                ) : (
+                                  <button type="button" className={on ? btnSm.secondary : btnSm.primary} disabled={vp.working || stale} onClick={() => pickVideo(k, o)}>
+                                    {on ? "Use this one again" : "Use this video"}
+                                  </button>
+                                )}
+                                <a href={o.url} target="_blank" rel="noopener noreferrer" className="text-xs">
+                                  Watch on YouTube
+                                </a>
+                              </span>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    {stale && <div className="text-xs font-medium text-muted">The slide changed after this search, so ask again to add a video.</div>}
+                  </div>
+                );
+              }
               if (!c.proposal)
                 return (
                   <div
@@ -716,7 +993,7 @@ function Editor() {
                       <figcaption>Now</figcaption>
                     </figure>
                     <figure className="m-0 flex flex-col gap-1">
-                      <SlideRender bytes={c.proposal.preview} index={c.proposal.index} />
+                      <SlideRender bytes={c.proposal.preview} index={c.proposal.index} video={c.proposal.previewVideo} />
                       <figcaption>Suggested</figcaption>
                     </figure>
                   </div>
@@ -747,7 +1024,7 @@ function Editor() {
           doc={doc}
           slides={t.slides}
           topic={t.topic}
-          current={themeId}
+          current={{ theme: themeId, design: t.design }}
           teamTheme={team.theme}
           onCancel={() => setPicker(null)}
           onApply={(th) => {
@@ -762,7 +1039,7 @@ function Editor() {
           from={i}
           to={count > 1 ? (i + 1) % count : i}
           current={transition}
-          themeDefault={uploaded ? null : themes[themeId].transition}
+          themeDefault={uploaded ? null : look.transition}
           onCancel={() => setPicker(null)}
           onApply={(tr) => {
             setPicker(null);
@@ -783,7 +1060,7 @@ function Editor() {
         }}
       />
 
-      <Modal open={!!themeAsk} onClose={() => setThemeAsk(null)} title={`Change to the ${themeAsk ? themes[themeAsk.theme].name : ""} theme?`}>
+      <Modal open={!!themeAsk} onClose={() => setThemeAsk(null)} title={`Change to the ${themeAsk ? choiceName(themeAsk.choice) : ""} theme?`}>
         <p className="text-base leading-relaxed text-muted">
           Your text stays. {themeAsk && themeAsk.slides.length === 1 ? "Slide" : "Slides"} {themeAsk?.slides.join(", ").replace(/, (\d+)$/, " and $1")}{" "}
           {themeAsk && themeAsk.slides.length === 1 ? "has" : "have"} design changes that will be replaced with the new theme&apos;s design.
@@ -792,7 +1069,7 @@ function Editor() {
           <button type="button" className={btn.secondary} onClick={() => setThemeAsk(null)} autoFocus>
             Cancel
           </button>
-          <button type="button" className={btn.primary} onClick={() => themeAsk && changeTheme(themeAsk.theme)}>
+          <button type="button" className={btn.primary} onClick={() => themeAsk && changeTheme(themeAsk.choice)}>
             Change theme
           </button>
         </div>
@@ -933,7 +1210,12 @@ function ScheduleDialog({ open, date, onCancel, onSave }: { open: boolean; date?
   );
 }
 
-// Each theme shown on the deck's first two slides, then Apply.
+// A theme, plus the AI's custom colors and fonts when the deck has them.
+type ThemeChoice = { theme: ThemeId; design?: CustomDesign };
+const choiceName = (c: ThemeChoice) => (c.design ? c.design.name : themes[c.theme].name);
+
+// Each theme shown on the deck's first two slides, then Apply. A deck with a
+// custom design lists it first, so the manager can go back to it.
 function ThemePicker({
   doc,
   slides,
@@ -946,13 +1228,20 @@ function ThemePicker({
   doc: PptxDoc;
   slides: Slide[];
   topic: string;
-  current: ThemeId;
+  current: ThemeChoice;
   teamTheme: ThemeId;
   onCancel: () => void;
-  onApply: (t: ThemeId) => void;
+  onApply: (t: ThemeChoice) => void;
 }) {
-  const [chosen, setChosen] = useState<ThemeId>(current);
-  const [samples, setSamples] = useState<Partial<Record<ThemeId, Uint8Array>>>({});
+  // Keep the custom design on offer even after switching away in this dialog.
+  const [custom] = useState(current.design ? current : null);
+  const options: (ThemeChoice & { key: string })[] = [
+    ...(custom ? [{ ...custom, key: "custom" }] : []),
+    ...themeList.map((th) => ({ theme: th.id, key: th.id })),
+  ];
+  const keyOf = (c: ThemeChoice) => (c.design ? "custom" : c.theme);
+  const [chosen, setChosen] = useState(keyOf(current));
+  const [samples, setSamples] = useState<Record<string, Uint8Array>>({});
   useEffect(() => {
     let live = true;
     // The first two slides that can be redrawn (generated slides with named text boxes).
@@ -961,39 +1250,41 @@ function ThemePicker({
       .filter((p): p is NonNullable<typeof p> => !!p)
       .slice(0, 2);
     (async () => {
-      for (const th of themeList) {
-        const bytes = await buildDeck(plans, th.id, "none", topic);
+      for (const o of options) {
+        const bytes = await buildDeck(plans, resolveTheme(o.theme, o.design), "none", topic);
         if (!live) return;
-        setSamples((m) => ({ ...m, [th.id]: bytes }));
+        setSamples((m) => ({ ...m, [o.key]: bytes }));
       }
     })();
     return () => {
       live = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc, slides, topic]);
 
   return (
     <Modal open onClose={onCancel} title="Change theme" wide>
       <div role="radiogroup" aria-label="Themes" className="grid max-h-[65vh] gap-3 overflow-y-auto p-1 sm:grid-cols-2">
-        {themeList.map((th) => {
-          const on = chosen === th.id;
+        {options.map((o) => {
+          const on = chosen === o.key;
           return (
             <button
-              key={th.id}
+              key={o.key}
               type="button"
               role="radio"
               aria-checked={on}
-              onClick={() => setChosen(th.id)}
+              onClick={() => setChosen(o.key)}
               className={"flex flex-col gap-2 rounded-2xl p-3 text-left " + (on ? "bg-brand-wash outline outline-[3px] outline-brand" : "bg-surface hover:bg-subtle")}
             >
               <span className="flex flex-wrap items-baseline gap-2 text-base font-medium">
-                {th.name}
-                {th.id === current && <span className="text-sm font-normal text-muted">Current</span>}
-                {th.id === teamTheme && <span className="text-sm font-normal text-muted">Team default</span>}
+                {o.design ? `Custom: ${o.design.name}` : themes[o.theme].name}
+                {o.key === keyOf(current) && <span className="text-sm font-normal text-muted">Current</span>}
+                {o.design && <span className="text-sm font-normal text-muted">Made by the AI</span>}
+                {!o.design && o.theme === teamTheme && <span className="text-sm font-normal text-muted">Team default</span>}
               </span>
               <span className="grid grid-cols-2 gap-2">
-                <SlideRender bytes={samples[th.id] ?? null} index={0} />
-                <SlideRender bytes={samples[th.id] ?? null} index={1} />
+                <SlideRender bytes={samples[o.key] ?? null} index={0} />
+                <SlideRender bytes={samples[o.key] ?? null} index={1} />
               </span>
             </button>
           );
@@ -1003,7 +1294,15 @@ function ThemePicker({
         <button type="button" className={btn.secondary} onClick={onCancel}>
           Cancel
         </button>
-        <button type="button" className={btn.primary} disabled={chosen === current} onClick={() => onApply(chosen)}>
+        <button
+          type="button"
+          className={btn.primary}
+          disabled={chosen === keyOf(current)}
+          onClick={() => {
+            const o = options.find((x) => x.key === chosen);
+            if (o) onApply({ theme: o.theme, design: o.design });
+          }}
+        >
           Apply
         </button>
       </div>
