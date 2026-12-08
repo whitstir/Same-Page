@@ -25,6 +25,7 @@ import {
   type MemberProfile,
   type Slide,
   type TeamSetup,
+  type TeamSummary,
   type Training,
 } from "./data";
 import type { CheckInAnalysis } from "./ai";
@@ -48,6 +49,9 @@ export type State = {
   survey: Survey;
   submittedThisWeek: boolean;
   responsesThisWeek: number; // team count shown to the manager
+  // This week's team summary, made when the last needed response comes in
+  // (the demo user's survey); null until then.
+  weekSummary: TeamSummary | null;
   // AI summaries of this browser's own surveys. The raw answers are never
   // kept after submitting.
   mySurveys: { date: string; analysis: CheckInAnalysis }[];
@@ -62,11 +66,12 @@ const initialState: State = {
   memberProfile: initialMemberProfile,
   survey: emptySurvey,
   submittedThisWeek: false,
-  responsesThisWeek: 6,
+  responsesThisWeek: 2, // the two teammates; the demo user's survey is the third
+  weekSummary: null,
   mySurveys: [],
 };
 
-const KEY = "samepage-prototype-v3"; // v3: Tech Help Desk demo data
+const KEY = "samepage-prototype-v4"; // v4: 3-person team, summary built from the survey
 const MAX_HISTORY = 50;
 
 type Toast = { id: number; message: string; undo: boolean };

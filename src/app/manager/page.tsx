@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
-import { currentWeekStart, formatDate, formatWeek, teamSummary, weeklySummaries, type Training } from "@/lib/data";
+import { currentWeekStart, formatDate, formatWeek, weeklySummaries, type Training } from "@/lib/data";
 import { deleteDeck, downloadTraining } from "@/lib/deckStore";
 import { btn, ButtonLink, ConfirmDelete, Modal, PageBody, PageHeader, Panel, ShowMore, Tag, useShowMore } from "@/components/ui";
 import { Icon } from "@/components/Icon";
@@ -17,9 +17,10 @@ function status(t: Training) {
 }
 
 export default function Overview() {
-  const { members, goals, trainings, responsesThisWeek, team, update } = useStore();
+  const { members, goals, trainings, responsesThisWeek, weekSummary, team, update } = useStore();
   const total = members.length;
-  const unlocked = responsesThisWeek >= 3;
+  const teamSummary = weekSummary;
+  const unlocked = responsesThisWeek >= 3 && !!teamSummary;
   const next = trainings
     .filter((t) => t.status === "published" && t.discussionDate)
     .sort((a, b) => (a.discussionDate ?? "").localeCompare(b.discussionDate ?? ""))[0];
@@ -100,7 +101,7 @@ export default function Overview() {
           subtitle={unlocked ? `From ${responsesThisWeek} anonymous responses` : "Anonymous"}
           bodyClassName="flex flex-col gap-3 p-5"
         >
-          {unlocked ? (
+          {unlocked && teamSummary ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-h4">
@@ -241,7 +242,7 @@ function SummaryList({ title, items }: { title: string; items: string[] }) {
 
 // Earlier weeks' team summaries under this week's, newest first, 3 at a time.
 function PastWeeks() {
-  const past = weeklySummaries.slice(1);
+  const past = weeklySummaries;
   const paging = useShowMore(past.length);
   if (!past.length) return null;
   return (
