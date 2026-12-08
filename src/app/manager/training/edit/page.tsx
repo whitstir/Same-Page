@@ -15,7 +15,7 @@ import { chooseDesign, describeDesign } from "@/lib/design";
 import { aiLimits, type AiLimit, type LimitAction } from "@/lib/aiLimits";
 import { downloadBytes, summarize, useDeck } from "@/lib/deckStore";
 import { PptxDoc, type SlideOp, type SlideVideo } from "@/lib/pptxDoc";
-import { buildDeck, videoSource } from "@/lib/deck";
+import { buildDeck, videoSource, youtubeEmbed } from "@/lib/deck";
 import { resolveTheme, themeList, themes, transitionList, type CustomDesign, type ThemeId, type TransitionId } from "@/lib/themes";
 import { btn, btnSm, inputCls, MinutesInput, Modal, PageHeader } from "@/components/ui";
 import { Icon } from "@/components/Icon";
@@ -123,6 +123,10 @@ function Editor() {
   const [aiBusy, setAiBusy] = useState<AiBusy>(null);
   const thinking = aiBusy !== null;
   const [editOpen, setEditOpen] = useState(false); // stays as set while switching slides
+  const [videoOpen, setVideoOpen] = useState(false); // "Add video": paste a YouTube link
+  const [videoUrl, setVideoUrl] = useState("");
+  const [videoError, setVideoError] = useState("");
+  const [videoAdding, setVideoAdding] = useState(false);
   const [touring, setTouring] = useState(false);
   const [bannerHidden, setBannerHidden] = useState(false);
   const [busy, setBusy] = useState(""); // theme rebuild / upload in progress
@@ -202,6 +206,43 @@ function Editor() {
   const uploaded = t.source === "uploaded";
   const themeId: ThemeId = t.theme ?? team.theme;
   const look = resolveTheme(themeId, t.design); // the theme with the AI's custom design, if any
+
+  // "Add video" with a pasted YouTube link, no AI. It fills this slide's
+  // "Add a video here" spot; otherwise it becomes a new video slide after this
+  // one (on an uploaded deck, it goes on this slide's right side instead).
+  const addVideoByLink = async () => {
+    if (!doc || videoAdding) return;
+    const url = videoUrl.trim();
+    if (!youtubeEmbed(url)) {
+      setVideoError("That isn't a YouTube video link. Copy the address of the video's page, like https://www.youtube.com/watch?v=…");
+      return;
+    }
+    setVideoAdding(true);
+    setVideoError("");
+    try {
+      await flush();
+      const video = { title: "Video", url };
+      if (doc.hasVideoSlot(i) || uploaded) {
+        const src = await PptxDoc.load(await videoSource(video));
+        const size = doc.describe(i);
+        const box = doc.hasVideoSlot(i) ? undefined : { x: size.width * 0.52, y: size.height * 0.26, w: size.width * 0.43, h: size.width * 0.43 * 0.5625 };
+        apply((d) => void d.insertVideo(i, src, box), undefined, true);
+      } else {
+        const title = "Watch and discuss";
+        const one = await PptxDoc.load(await buildDeck([{ layout: "video", kind: "video", title, video, notes: "", minutes: 2 }], look, "none", t.topic));
+        doc.duplicate(i);
+        await doc.graft(i + 1, one);
+        doc.setNotes(i + 1, "");
+        apply(() => {}, (m) => [...m.slice(0, i + 1), { kind: "video", title, bullets: [], notes: "", minutes: 2 }, ...m.slice(i + 1)], true);
+        setSel(i + 1);
+      }
+      setVideoUrl("");
+      setVideoOpen(false);
+    } catch (e) {
+      setVideoError(aiErrorMessage(e));
+    }
+    setVideoAdding(false);
+  };
   const transition = doc ? doc.transition() : "none";
   const themeInfo = uploaded
     ? null
@@ -759,17 +800,75 @@ function Editor() {
               </p>
             )}
 
-            <button
-              type="button"
-              data-tour="edit"
-              aria-expanded={editOpen}
-              aria-controls="slide-fields"
-              onClick={() => setEditOpen(!editOpen)}
-              className={btn.secondary + " mx-auto"}
-            >
-              <Icon name={editOpen ? "chevronDown" : "chevronRight"} size={18} />
-              Edit slide text
-            </button>
+            <div className="mx-auto flex flex-wrap justify-center gap-2">
+              <button
+                type="button"
+                data-tour="edit"
+                aria-expanded={editOpen}
+                aria-controls="slide-fields"
+                onClick={() => setEditOpen(!editOpen)}
+                className={btn.secondary}
+              >
+                <Icon name={editOpen ? "chevronDown" : "chevronRight"} size={18} />
+                Edit slide text
+              </button>
+              <button
+                type="button"
+                aria-expanded={videoOpen}
+                aria-controls="video-link"
+                disabled={!doc}
+                onClick={() => {
+                  setVideoOpen(!videoOpen);
+                  setVideoError("");
+                }}
+                className={btn.secondary}
+              >
+                <Icon name="plus" size={18} />
+                Add video
+              </button>
+            </div>
+
+            {videoOpen && doc && (
+              <form
+                id="video-link"
+                className="mx-auto flex w-full max-w-3xl flex-col gap-2 rounded-md border border-line bg-surface p-5"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  addVideoByLink();
+                }}
+              >
+                <label htmlFor="video-url" className="text-sm font-medium">
+                  YouTube link
+                </label>
+                <span className="flex flex-wrap gap-2">
+                  <input
+                    id="video-url"
+                    autoFocus
+                    value={videoUrl}
+                    onChange={(e) => setVideoUrl(e.target.value)}
+                    placeholder="https://www.youtube.com/watch?v=…"
+                    aria-describedby="video-url-hint"
+                    className={inputCls + " min-w-0 flex-[1_1_18rem]"}
+                  />
+                  <button type="submit" className={btn.primary} disabled={!videoUrl.trim() || videoAdding}>
+                    {videoAdding ? <Spinner size={16} /> : <Icon name="plus" size={16} />}
+                    {videoAdding ? "Adding…" : "Add"}
+                  </button>
+                </span>
+                <span id="video-url-hint" className="text-sm text-muted">
+                  {doc.hasVideoSlot(i)
+                    ? "It goes in this slide's video spot."
+                    : uploaded
+                      ? "It goes on the right side of this slide."
+                      : "It goes on a new video slide after this one."}
+                </span>
+                {videoError && (
+                  <span role="alert" className="text-sm text-danger">
+                    {videoError}
+                  </span>
+                )}
+              </form>
+            )}
 
             {editOpen && doc && (
               <div id="slide-fields" className="mx-auto grid w-full max-w-3xl gap-4 rounded-md border border-line bg-surface p-5 sm:grid-cols-[1fr_120px]">
