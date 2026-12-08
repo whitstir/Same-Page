@@ -58,7 +58,7 @@ export default function MembersPage() {
             type="button"
             className={btn.secondary}
             onClick={() => {
-              navigator.clipboard?.writeText("https://example.com/join/product-design").catch(() => {});
+              navigator.clipboard?.writeText(`https://example.com/join/${team.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`).catch(() => {});
               setCopied(true);
               setTimeout(() => setCopied(false), 2000);
             }}
