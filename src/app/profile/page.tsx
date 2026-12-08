@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
-import type { MemberProfile } from "@/lib/data";
+import { phoneProblem, type MemberProfile } from "@/lib/data";
 import { btn, ConfirmDelete, inputCls, PageBody, PageHeader, Panel, SaveStatus } from "@/components/ui";
 import { LeaveGuard, useAutosave } from "@/components/autosave";
 
@@ -14,14 +14,17 @@ export default function MemberProfilePage() {
   const { memberProfile: p, edit, remove } = useStore();
   const router = useRouter();
   const auto = useAutosave<Info>({ name: p.name, email: p.email, phone: p.phone }, (d) =>
-    edit("Profile saved", (s) => ({ ...s, memberProfile: { ...s.memberProfile, ...d } }), "member-profile"),
+    // A phone number that isn't valid isn't saved; the last good one stays.
+    edit("Profile saved", (s) => ({ ...s, memberProfile: { ...s.memberProfile, ...d, phone: phoneProblem(d.phone) ? s.memberProfile.phone : d.phone } }), "member-profile"),
   );
   const { reset } = auto;
-  useEffect(() => reset({ name: p.name, email: p.email, phone: p.phone }), [p, reset]);
+  // An invalid phone number stays in the box (with its error) after the save.
+  useEffect(() => reset((cur) => ({ name: p.name, email: p.email, phone: phoneProblem(cur.phone) ? cur.phone : p.phone })), [p, reset]);
   const set = (patch: Partial<Info>) => auto.change((d) => ({ ...d, ...patch }));
   const [leaving, setLeaving] = useState<Team | null>(null);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const field = "flex flex-col gap-1.5 text-sm font-medium";
+  const phoneError = phoneProblem(auto.draft.phone);
 
   return (
     <>
@@ -53,8 +56,15 @@ export default function MemberProfilePage() {
               autoComplete="tel"
               value={auto.draft.phone}
               onChange={(e) => set({ phone: e.target.value })}
-              className={inputCls}
+              aria-invalid={!!phoneError}
+              aria-describedby={phoneError ? "mp-phone-error" : undefined}
+              className={inputCls + (phoneError ? " border-danger" : "")}
             />
+            {phoneError && (
+              <span id="mp-phone-error" role="alert" className="font-normal text-danger">
+                {phoneError} Your number won&apos;t be saved until it&apos;s fixed.
+              </span>
+            )}
           </label>
         </Panel>
 
