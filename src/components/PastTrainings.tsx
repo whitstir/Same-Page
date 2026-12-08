@@ -56,7 +56,7 @@ export function PastTrainings() {
       </Panel>
 
       <Modal open={!!open} onClose={() => setOpen(null)} title={open?.topic ?? ""} wide>
-        {open && <Viewer t={open} i={i} setI={setI} showNotes={showNotes} setShowNotes={setShowNotes} />}
+        {open && <Viewer t={open} i={i} setI={setI} showNotes={showNotes} setShowNotes={setShowNotes} onFinish={() => setOpen(null)} />}
       </Modal>
     </>
   );
@@ -68,12 +68,14 @@ function Viewer({
   setI,
   showNotes,
   setShowNotes,
+  onFinish,
 }: {
   t: Training;
   i: number;
   setI: (n: number) => void;
   showNotes: boolean;
   setShowNotes: (v: boolean) => void;
+  onFinish: () => void;
 }) {
   const { team } = useStore();
   const deck = useDeck(t, team.theme);
@@ -100,7 +102,7 @@ function Viewer({
         </div>
       )}
       <div className="flex items-center justify-between gap-2">
-        {/* Hidden, not removed, on the first and last slide so the counter stays centered. */}
+        {/* Previous is hidden, not removed, on the first slide so the counter stays centered. */}
         <button type="button" className={btn.secondary + (i === 0 ? " invisible" : "")} disabled={i === 0} onClick={() => setI(i - 1)}>
           <Icon name="chevronLeft" size={16} />
           Previous
@@ -108,15 +110,18 @@ function Viewer({
         <span className="text-sm text-muted">
           {i + 1} / {count}
         </span>
-        <button
-          type="button"
-          className={btn.secondary + (i === count - 1 ? " invisible" : "")}
-          disabled={i === count - 1}
-          onClick={() => setI(i + 1)}
-        >
-          Next
-          <Icon name="chevronRight" size={16} />
-        </button>
+        {i < count - 1 ? (
+          <button type="button" className={btn.secondary} onClick={() => setI(i + 1)}>
+            Next
+            <Icon name="chevronRight" size={16} />
+          </button>
+        ) : (
+          // The last slide closes the viewer.
+          <button type="button" className={btn.primary} onClick={onFinish}>
+            <Icon name="check" size={16} />
+            Finish
+          </button>
+        )}
       </div>
     </>
   );
