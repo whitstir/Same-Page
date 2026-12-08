@@ -6,7 +6,7 @@
 // pictures, fonts) is lost, including in decks the manager uploads.
 
 import Link from "next/link";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useStore } from "@/lib/store";
 import type { Slide } from "@/lib/data";
@@ -15,7 +15,7 @@ import { chooseDesign, describeDesign } from "@/lib/design";
 import { aiLimits, type AiLimit, type LimitAction } from "@/lib/aiLimits";
 import { downloadBytes, summarize, useDeck } from "@/lib/deckStore";
 import { PptxDoc, type SlideOp, type SlideVideo } from "@/lib/pptxDoc";
-import { buildDeck, videoSource } from "@/lib/deck";
+import { buildDeck, videoSource, youtubeEmbed, type DeckSlide } from "@/lib/deck";
 import { resolveTheme, themeList, themes, transitionList, type CustomDesign, type ThemeId, type TransitionId } from "@/lib/themes";
 import { btn, btnSm, inputCls, MinutesInput, Modal, PageHeader } from "@/components/ui";
 import { Icon } from "@/components/Icon";
@@ -34,7 +34,7 @@ const tourStops: TourStop[] = [
     target: "regenerate",
     text: "If a slide just isn't working, hit Regenerate this slide and the AI will write it again from scratch. Don't worry, you'll review it before anything changes.",
   },
-  { target: "edit", text: "Prefer to just fix it yourself? That's totally fine; Edit slide text has every field." },
+  { target: "edit", text: "Prefer to just fix it yourself? That's totally fine; the Edit slide tab has every field." },
   { target: "upload", text: "Already have slides? Upload your own .pptx files and we'll keep everything in them, transitions and all." },
   { target: "schedule", text: "Once you're happy, hit Schedule discussion to pick a date, or leave it unscheduled for now." },
 ];
@@ -122,7 +122,12 @@ function Editor() {
   const [scope, setScope] = useState<"slide" | "all">("slide");
   const [aiBusy, setAiBusy] = useState<AiBusy>(null);
   const thinking = aiBusy !== null;
-  const [editOpen, setEditOpen] = useState(false); // stays as set while switching slides
+  // The right sidebar shows either the AI chat or this slide's fields; it
+  // stays as set while switching slides.
+  const [panel, setPanel] = useState<"ai" | "edit">("ai");
+  const [videoAdding, setVideoAdding] = useState(false); // embedding a pasted YouTube link
+  const [addOpen, setAddOpen] = useState(false); // the + menu of slide templates
+  const [adding, setAdding] = useState(false);
   const [touring, setTouring] = useState(false);
   const [bannerHidden, setBannerHidden] = useState(false);
   const [busy, setBusy] = useState(""); // theme rebuild / upload in progress
@@ -144,13 +149,21 @@ function Editor() {
     setTouring(false);
   };
 
-  // Keep the newest request at the top of the chat; older ones are a scroll up.
+  // Newest exchange first: each request with its replies under it, then the
+  // one before it, and so on.
+  const chatOrder = chat
+    .reduce<number[][]>((groups, c, k) => {
+      if (c.from === "you" || !groups.length) groups.push([]);
+      groups[groups.length - 1].push(k);
+      return groups;
+    }, [])
+    .reverse()
+    .flat();
+  // The newest request is shown first, so jump to the top when one is sent.
+  const requests = chat.filter((c) => c.from === "you").length;
   useEffect(() => {
-    const box = chatBox.current;
-    const mine = box?.querySelectorAll<HTMLElement>("[data-from=you]");
-    const last = mine?.[mine.length - 1];
-    if (box && last) box.scrollTop = last.offsetTop - box.offsetTop - 8;
-  }, [chat.length]);
+    if (chatBox.current) chatBox.current.scrollTop = 0;
+  }, [requests]);
 
   // Save the file (and redraw the slide) shortly after edits stop.
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -202,6 +215,45 @@ function Editor() {
   const uploaded = t.source === "uploaded";
   const themeId: ThemeId = t.theme ?? team.theme;
   const look = resolveTheme(themeId, t.design); // the theme with the AI's custom design, if any
+
+  // A pasted YouTube link, no AI: it fills this slide's "Add a video here"
+  // spot, or replaces the video already there. Returns a problem, or "".
+  const embedVideo = async (url: string): Promise<string> => {
+    if (!doc) return "";
+    if (!youtubeEmbed(url)) return "That isn't a YouTube video link. Copy the address of the video's page, like https://www.youtube.com/watch?v=…";
+    setVideoAdding(true);
+    try {
+      await flush();
+      const src = await PptxDoc.load(await videoSource({ title: "Video", url }));
+      apply((d) => void d.setVideo(i, src), undefined, true);
+      return "";
+    } catch (e) {
+      return aiErrorMessage(e);
+    } finally {
+      setVideoAdding(false);
+    }
+  };
+
+  // The + menu: a new slide from a template, after this one, in the deck's look.
+  const addSlide = async (plan: DeckSlide) => {
+    if (!doc || adding) return;
+    setAddOpen(false);
+    setAdding(true);
+    try {
+      await flush();
+      const one = await PptxDoc.load(await buildDeck([plan], look, "none", t.topic));
+      doc.duplicate(i);
+      await doc.graft(i + 1, one);
+      doc.setNotes(i + 1, "");
+      apply(() => {}, (m) => [...m.slice(0, i + 1), { kind: plan.kind, title: plan.title, bullets: [], notes: "", minutes: plan.minutes }, ...m.slice(i + 1)], true);
+      setSel(i + 1);
+      // A video slide needs its link next, which is in Edit slide.
+      if (plan.layout === "video") setPanel("edit");
+    } catch (e) {
+      setProblem(aiErrorMessage(e));
+    }
+    setAdding(false);
+  };
   const transition = doc ? doc.transition() : "none";
   const themeInfo = uploaded
     ? null
@@ -338,7 +390,7 @@ function Editor() {
   const limitAction = async (a: LimitAction) => {
     if (a === "transition") setPicker("transition");
     else if (a === "schedule") setScheduling(true);
-    else if (a === "edit") setEditOpen(true);
+    else if (a === "edit") setPanel("edit");
     else if (a === "duplicate" && doc) {
       apply((d) => d.duplicate(i), (m) => [...m.slice(0, i + 1), { ...m[i] }, ...m.slice(i + 1)], true);
       setSel(i + 1);
@@ -669,19 +721,18 @@ function Editor() {
           <div className="flex flex-col gap-1 border-b border-line px-4 py-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wide text-muted">Slides</span>
-              <button
-                type="button"
-                aria-label="Duplicate this slide"
-                title="Duplicate this slide"
-                disabled={!doc}
-                onClick={() => {
+              <AddSlideMenu
+                open={addOpen}
+                onOpenChange={setAddOpen}
+                disabled={!doc || adding}
+                busy={adding}
+                onPick={(plan) => addSlide(plan)}
+                onDuplicate={() => {
+                  setAddOpen(false);
                   apply((d) => d.duplicate(i), (m) => [...m.slice(0, i + 1), { ...m[i] }, ...m.slice(i + 1)], true);
                   setSel(i + 1);
                 }}
-                className={btn.icon}
-              >
-                <Icon name="plus" size={16} />
-              </button>
+              />
             </div>
             <button
               type="button"
@@ -759,25 +810,48 @@ function Editor() {
               </p>
             )}
 
-            <button
-              type="button"
-              data-tour="edit"
-              aria-expanded={editOpen}
-              aria-controls="slide-fields"
-              onClick={() => setEditOpen(!editOpen)}
-              className={btn.secondary + " mx-auto"}
-            >
-              <Icon name={editOpen ? "chevronDown" : "chevronRight"} size={18} />
-              Edit slide text
-            </button>
+          </div>
+        </section>
 
-            {editOpen && doc && (
-              <div id="slide-fields" className="mx-auto grid w-full max-w-3xl gap-4 rounded-md border border-line bg-surface p-5 sm:grid-cols-[1fr_120px]">
-                {boxes.map((b, k) => {
+        {/* One screen high and pinned under the app bar, so the prompt box and
+            the slide's fields never scroll out of view. */}
+        <aside aria-label="Revise or edit" className="p-3 lg:sticky lg:top-16 lg:h-[calc(100vh-var(--spacing)*16)] lg:self-start">
+          {/* A raised card: rounded, blue outline and a shadow, so it sits above the page. */}
+          <div className="flex h-full flex-col overflow-hidden rounded-2xl border-2 border-brand bg-surface shadow-[0_6px_20px_rgba(8,66,160,0.22),0_2px_6px_rgba(60,64,67,0.18)]">
+          <div role="tablist" aria-label="Sidebar" className="flex bg-brand px-2 pt-1.5 text-white">
+            {(
+              [
+                ["ai", "Revise with AI", "sparkle"],
+                ["edit", "Edit slide", "edit"],
+              ] as const
+            ).map(([id, label, icon]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                id={`tab-${id}`}
+                aria-selected={panel === id}
+                aria-controls={`panel-${id}`}
+                data-tour={id === "edit" ? "edit" : undefined}
+                onClick={() => setPanel(id)}
+                className={
+                  "flex min-h-11 flex-1 items-center justify-center gap-1.5 border-b-[3px] px-2 text-sm font-semibold " +
+                  (panel === id ? "border-white text-white" : "border-transparent text-nav-muted hover:text-white")
+                }
+              >
+                <Icon name={icon} size={16} />
+                {label}
+              </button>
+            ))}
+          </div>
+          {panel === "edit" && (
+            <div id="panel-edit" role="tabpanel" aria-labelledby="tab-edit" className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+              {doc &&
+                boxes.map((b, k) => {
                   const role = b.name.startsWith("sp:") ? b.name.slice(3).split("@")[0] : "";
                   const label = boxLabels[role] ?? (b.name && !/^(TextBox|Text Placeholder|Title|Content Placeholder|Subtitle|Object)\s*\d*$/i.test(b.name) ? fieldLabel(b.name) : `Text box ${k + 1}`);
                   return (
-                    <label key={b.id} className={"flex flex-col gap-1.5 text-sm font-medium " + (k === 0 ? "" : "sm:col-span-2")}>
+                    <label key={b.id} className="flex flex-col gap-1.5 text-sm font-medium">
                       {label}
                       <textarea
                         rows={Math.min(6, Math.max(1, b.text.split("\n").length))}
@@ -788,31 +862,27 @@ function Editor() {
                     </label>
                   );
                 })}
-                <label className={"flex flex-col gap-1.5 text-sm font-medium " + (boxes.length ? "row-start-1 sm:col-start-2" : "")}>
-                  Minutes
-                  <MinutesInput
-                    key={`${t.id}-${i}`}
-                    value={t.slides[i]?.minutes ?? 1}
-                    onChange={(n) => updateTraining(t.id, (x) => ({ ...x, slides: x.slides.map((s, k) => (k === i ? { ...s, minutes: n } : s)) }))}
-                    className={inputCls + " font-normal"}
-                  />
-                </label>
-                <label className="flex flex-col gap-1.5 text-sm font-medium sm:col-span-2">
+              {doc && (video || doc.hasVideoSlot(i)) && (
+                <VideoLinkField key={`${paths[i]}|${video?.url ?? ""}`} current={video ? watchUrl(video.url) : ""} busy={videoAdding} onEmbed={embedVideo} />
+              )}
+              <label className="flex flex-col gap-1.5 text-sm font-medium">
+                Minutes
+                <MinutesInput
+                  key={`${t.id}-${i}`}
+                  value={t.slides[i]?.minutes ?? 1}
+                  onChange={(n) => updateTraining(t.id, (x) => ({ ...x, slides: x.slides.map((s, k) => (k === i ? { ...s, minutes: n } : s)) }))}
+                  className={inputCls + " font-normal"}
+                />
+              </label>
+              {doc && (
+                <label className="flex flex-col gap-1.5 text-sm font-medium">
                   Speaker notes
-                  <textarea rows={4} value={doc.notes(i)} onChange={(e) => apply((d) => d.setNotes(i, e.target.value))} className={inputCls + " py-2 font-normal"} />
+                  <textarea rows={5} value={doc.notes(i)} onChange={(e) => apply((d) => d.setNotes(i, e.target.value))} className={inputCls + " py-2 font-normal"} />
                 </label>
-              </div>
-            )}
-          </div>
-        </section>
-
-        <aside aria-label="Revise with AI" className="p-3 lg:h-[calc(200vh-8rem)]">
-          {/* A raised card: rounded, blue outline and a shadow, so it sits above the page. */}
-          <div className="flex h-full flex-col overflow-hidden rounded-2xl border-2 border-brand bg-surface shadow-[0_6px_20px_rgba(8,66,160,0.22),0_2px_6px_rgba(60,64,67,0.18)]">
-          <div className="flex items-center gap-2 bg-brand px-4 py-3 text-white">
-            <Icon name="sparkle" size={16} className="text-nav-muted" />
-            <span className="text-sm font-semibold">Revise with AI</span>
-          </div>
+              )}
+            </div>
+          )}
+          <div id="panel-ai" role="tabpanel" aria-labelledby="tab-ai" hidden={panel !== "ai"} className="flex min-h-0 flex-1 flex-col">
           <form
             data-tour="revise"
             className="flex flex-col gap-2 border-b border-line p-3"
@@ -847,7 +917,6 @@ function Editor() {
                 <Icon name="send" size={16} />
               </button>
             </div>
-            <p className="text-xs text-muted">The AI can change wording and design (layout, colors, fonts and shapes) and add YouTube videos.</p>
           </form>
           {pending > 1 && (
             <div className="border-b border-line px-4 py-2">
@@ -862,7 +931,8 @@ function Editor() {
                 Describe a change to {scope === "all" ? "every slide" : `slide ${i + 1}`}. You&apos;ll see each suggested edit before it&apos;s applied.
               </p>
             )}
-            {chat.map((c, k) => {
+            {chatOrder.map((k) => {
+              const c = chat[k];
               if (c.from === "you")
                 return (
                   <div key={k} data-from="you" className="max-w-[85%] self-end rounded-md bg-nav px-3 py-2 text-sm text-nav-text">
@@ -1014,6 +1084,7 @@ function Editor() {
                 </div>
               );
             })}
+          </div>
           </div>
           </div>
         </aside>
@@ -1412,5 +1483,200 @@ function TransitionPicker({
         </button>
       </div>
     </Modal>
+  );
+}
+
+/** "https://www.youtube.com/embed/ID" back to the link people copy. */
+function watchUrl(url: string) {
+  const id = url.match(/embed\/([\w-]{11})/)?.[1];
+  return id ? `https://www.youtube.com/watch?v=${id}` : url;
+}
+
+// The video on this slide as a link you can paste over; Embed puts it in.
+function VideoLinkField({ current, busy, onEmbed }: { current: string; busy: boolean; onEmbed: (url: string) => Promise<string> }) {
+  const [url, setUrl] = useState(current);
+  const [error, setError] = useState("");
+  const changed = url.trim() !== current;
+  return (
+    <form
+      className="flex flex-col gap-1.5"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!changed) return;
+        setError(await onEmbed(url.trim()));
+      }}
+    >
+      <label htmlFor="video-url" className="text-sm font-medium">
+        Video link
+      </label>
+      <span className="flex gap-2">
+        <input
+          id="video-url"
+          value={url}
+          onChange={(e) => {
+            setUrl(e.target.value);
+            setError("");
+          }}
+          placeholder="https://www.youtube.com/watch?v=…"
+          aria-invalid={!!error}
+          aria-describedby={error ? "video-url-error" : undefined}
+          className={inputCls + " min-w-0 flex-1"}
+        />
+        <button type="submit" className={btnSm.primary + " self-center"} disabled={!url.trim() || !changed || busy}>
+          {busy && <Spinner size={14} />}
+          {busy ? "Embedding…" : current ? "Update" : "Embed"}
+        </button>
+      </span>
+      {error && (
+        <span id="video-url-error" role="alert" className="text-sm text-danger">
+          {error}
+        </span>
+      )}
+    </form>
+  );
+}
+
+const slideTemplates: { label: string; plan: DeckSlide }[] = [
+  { label: "Title and bullets", plan: { layout: "bullets", kind: "idea", title: "New slide", bullets: ["First point", "Second point"], notes: "", minutes: 2 } },
+  {
+    label: "Two columns",
+   
+    plan: { layout: "cols", kind: "idea", title: "Compare", left: { heading: "Before", bullets: ["A point"] }, right: { heading: "After", bullets: ["A point"] }, notes: "", minutes: 2 },
+  },
+  { label: "Big statement", plan: { layout: "statement", kind: "idea", title: "One idea to remember", notes: "", minutes: 1 } },
+  { label: "Discussion question", plan: { layout: "question", kind: "discussion", title: "What would you do here?", kicker: "Talk it over", notes: "", minutes: 3 } },
+  { label: "Video", plan: { layout: "video", kind: "video", title: "Watch and discuss", slotHint: "Paste a YouTube link in Edit slide.", notes: "", minutes: 3 } },
+];
+
+// The + button: add a slide from a template (or a copy of this one) after the current slide.
+function AddSlideMenu({
+  open,
+  onOpenChange,
+  disabled,
+  busy,
+  onPick,
+  onDuplicate,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  disabled: boolean;
+  busy: boolean;
+  onPick: (plan: DeckSlide) => void;
+  onDuplicate: () => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: MouseEvent) => {
+      if (!box.current?.contains(e.target as Node)) onOpenChange(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onOpenChange(false);
+    document.addEventListener("mousedown", outside);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", outside);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open, onOpenChange]);
+  const tile = "flex flex-col items-center gap-1 rounded-md p-1.5 text-center hover:bg-subtle";
+  return (
+    <div ref={box} className="relative">
+      <button
+        type="button"
+        aria-label="Add a slide"
+        title="Add a slide"
+        aria-expanded={open}
+        aria-controls="add-slide-menu"
+        disabled={disabled}
+        onClick={() => onOpenChange(!open)}
+        className={btn.icon}
+      >
+        {busy ? <Spinner size={16} /> : <Icon name="plus" size={16} />}
+      </button>
+      {open && (
+        <div id="add-slide-menu" className="absolute right-0 top-full z-20 mt-1 w-72 rounded-xl border border-line bg-field p-2 shadow-[0_6px_20px_rgba(60,64,67,0.25)] lg:left-0 lg:right-auto">
+          <span className="block px-1 pb-2 text-xs font-semibold uppercase tracking-wide text-muted">Add after this slide</span>
+          <div className="grid grid-cols-2 gap-1.5">
+            {slideTemplates.map((tpl) => (
+              <button key={tpl.label} type="button" className={tile} onClick={() => onPick(tpl.plan)}>
+                <LayoutThumb layout={tpl.plan.layout} />
+                <span className="text-xs font-medium">{tpl.label}</span>
+              </button>
+            ))}
+            <button type="button" className={tile} onClick={onDuplicate}>
+              <LayoutThumb layout="copy" />
+              <span className="text-xs font-medium">Copy of this slide</span>
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// A tiny wireframe of a slide layout, like PowerPoint's layout gallery.
+function LayoutThumb({ layout }: { layout: DeckSlide["layout"] | "copy" }) {
+  const bar = (x: number, y: number, w: number, h = 3, strong = false) => <rect x={x} y={y} width={w} height={h} rx={1} className={strong ? "fill-ink/70" : "fill-ink/25"} />;
+  const parts: Record<string, ReactNode> = {
+    bullets: (
+      <>
+        {bar(8, 8, 44, 5, true)}
+        {[19, 26, 33].map((y) => (
+          <g key={y}>
+            <circle cx={10} cy={y + 1.5} r={1.5} className="fill-ink/40" />
+            {bar(14, y, y === 33 ? 30 : 46)}
+          </g>
+        ))}
+      </>
+    ),
+    cols: (
+      <>
+        {bar(8, 7, 40, 5, true)}
+        <rect x={8} y={16} width={30} height={22} rx={2} className="fill-brand-soft" />
+        <rect x={42} y={16} width={30} height={22} rx={2} className="fill-brand-soft" />
+        {bar(11, 20, 18, 3, true)}
+        {bar(45, 20, 18, 3, true)}
+        {bar(11, 27, 22)}
+        {bar(45, 27, 22)}
+      </>
+    ),
+    statement: (
+      <>
+        <rect x={34} y={14} width={12} height={2} className="fill-accent" />
+        {bar(16, 20, 48, 5, true)}
+        {bar(24, 28, 32, 5, true)}
+      </>
+    ),
+    question: (
+      <>
+        {bar(8, 12, 16, 2)}
+        {bar(8, 17, 40, 5, true)}
+        {bar(8, 25, 28, 5, true)}
+        <text x={58} y={38} fontSize={30} fontWeight={700} className="fill-accent/40">
+          ?
+        </text>
+      </>
+    ),
+    video: (
+      <>
+        {bar(8, 6, 36, 5, true)}
+        <rect x={8} y={14} width={44} height={25} rx={2} className="fill-ink/70" />
+        <path d="M27 21.5v10l8-5z" className="fill-white" />
+      </>
+    ),
+    copy: (
+      <>
+        <rect x={18} y={6} width={50} height={28} rx={2} className="fill-canvas stroke-ink/40" strokeWidth={1} />
+        <rect x={12} y={12} width={50} height={28} rx={2} className="fill-canvas stroke-ink/60" strokeWidth={1} />
+        {bar(16, 17, 28, 4, true)}
+        {bar(16, 25, 38)}
+        {bar(16, 31, 30)}
+      </>
+    ),
+  };
+  return (
+    <svg viewBox="0 0 80 45" aria-hidden="true" className={"w-full rounded " + (layout === "copy" ? "" : "border border-line-strong bg-canvas")}>
+      {parts[layout]}
+    </svg>
   );
 }

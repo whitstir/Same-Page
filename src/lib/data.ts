@@ -377,3 +377,16 @@ export function formatDateTime(d: Date) {
   const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: d.getMinutes() ? "2-digit" : undefined });
   return `${date} at ${time}`;
 }
+
+/** What's wrong with a phone number, in plain words, or null if it's fine
+ * (an empty number is fine: the field is optional). Allows the usual ways of
+ * writing one: +1 (801) 555-0134, 801.555.0134, +44 20 7946 0958. */
+export function phoneProblem(phone: string): string | null {
+  const v = phone.trim();
+  if (!v) return null;
+  if (!/^[+\d\s().-]+$/.test(v)) return "Use only numbers, spaces and + ( ) - . in a phone number.";
+  const digits = v.replace(/\D/g, "").length;
+  if (digits < 10) return "That's too short for a phone number. Include the area code, like (801) 555-0134.";
+  if (digits > 15) return "That's too long for a phone number.";
+  return null;
+}

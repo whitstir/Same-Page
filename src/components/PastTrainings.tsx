@@ -56,7 +56,7 @@ export function PastTrainings() {
       </Panel>
 
       <Modal open={!!open} onClose={() => setOpen(null)} title={open?.topic ?? ""} wide>
-        {open && <Viewer t={open} i={i} setI={setI} showNotes={showNotes} setShowNotes={setShowNotes} />}
+        {open && <Viewer t={open} i={i} setI={setI} showNotes={showNotes} setShowNotes={setShowNotes} onFinish={() => setOpen(null)} />}
       </Modal>
     </>
   );
@@ -68,12 +68,14 @@ function Viewer({
   setI,
   showNotes,
   setShowNotes,
+  onFinish,
 }: {
   t: Training;
   i: number;
   setI: (n: number) => void;
   showNotes: boolean;
   setShowNotes: (v: boolean) => void;
+  onFinish: () => void;
 }) {
   const { team } = useStore();
   const deck = useDeck(t, team.theme);
@@ -86,7 +88,7 @@ function Viewer({
       <div className="flex flex-wrap items-center justify-between gap-2">
       <label className="flex min-h-11 cursor-pointer items-center gap-2 text-base">
         <input type="checkbox" className="h-5 w-5 accent-[#0842a0]" checked={showNotes} onChange={(e) => setShowNotes(e.target.checked)} />
-        Show notes
+        Show speaker notes
       </label>
       <button type="button" className={btn.secondary} onClick={() => downloadTraining(t, team.theme)}>
         <Icon name="download" size={18} />
@@ -99,8 +101,10 @@ function Viewer({
           <p className="whitespace-pre-line text-base text-muted">{notes || "No notes for this slide."}</p>
         </div>
       )}
-      <div className="flex items-center justify-between gap-2">
-        {/* Hidden, not removed, on the first and last slide so the counter stays centered. */}
+      {/* Pinned to the bottom of the dialog so Next and Finish are always in
+          view, even with long speaker notes or on a short screen. */}
+      <div className="sticky bottom-0 z-10 -mx-6 -mb-6 flex items-center justify-between gap-2 border-t border-line bg-field px-6 py-3">
+        {/* Previous is hidden, not removed, on the first slide so the counter stays centered. */}
         <button type="button" className={btn.secondary + (i === 0 ? " invisible" : "")} disabled={i === 0} onClick={() => setI(i - 1)}>
           <Icon name="chevronLeft" size={16} />
           Previous
@@ -108,15 +112,18 @@ function Viewer({
         <span className="text-sm text-muted">
           {i + 1} / {count}
         </span>
-        <button
-          type="button"
-          className={btn.secondary + (i === count - 1 ? " invisible" : "")}
-          disabled={i === count - 1}
-          onClick={() => setI(i + 1)}
-        >
-          Next
-          <Icon name="chevronRight" size={16} />
-        </button>
+        {i < count - 1 ? (
+          <button type="button" className={btn.secondary} onClick={() => setI(i + 1)}>
+            Next
+            <Icon name="chevronRight" size={16} />
+          </button>
+        ) : (
+          // The last slide closes the viewer.
+          <button type="button" className={btn.primary} onClick={onFinish}>
+            <Icon name="check" size={16} />
+            Finish
+          </button>
+        )}
       </div>
     </>
   );

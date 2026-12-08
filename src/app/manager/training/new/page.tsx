@@ -8,12 +8,14 @@ import { contentOptions, suggestSubtopics, teamSummary, topicSuggestions, videoL
 import { activeRules, aiErrorMessage, toDeckSlide, useAI } from "@/lib/ai";
 import { chooseDesign, describeDesign, type Design } from "@/lib/design";
 import { buildDeck } from "@/lib/deck";
-import { putDeck } from "@/lib/deckStore";
+import { putDeck, summarize } from "@/lib/deckStore";
+import { PptxDoc } from "@/lib/pptxDoc";
 import { contrastProblems, motifIds, motifs, paletteKeys, resolveTheme, themeList, themes, type CustomDesign, type MotifId, type PaletteKey, type ThemeId } from "@/lib/themes";
 import { btn, inputCls, MinutesInput, PageBody, PageHeader, Panel } from "@/components/ui";
 import { Icon } from "@/components/Icon";
 import { useFlip } from "@/lib/useFlip";
-import { AiWait } from "@/components/AiWait";
+import { AiWait, Spinner } from "@/components/AiWait";
+import { AiRulesDialog } from "@/components/AiRules";
 import { DragHandle, moved, SortableAnnouncer, useSortable } from "@/components/Sortable";
 
 type Sub = { id: string; title: string; minutes: number };
@@ -45,6 +47,7 @@ export default function NewTraining() {
   const [designState, setDesignState] = useState<"idle" | "loading" | "failed">("idle");
   const [designError, setDesignError] = useState("");
   // Earlier design requests and what came of them, sent with each new one.
+  const [rulesOpen, setRulesOpen] = useState(false); // AI rules dialog, so editing them keeps your place here
   const [designLog, setDesignLog] = useState<string[]>([]);
   const [aiDesign, setAiDesign] = useState<Design | null>(null); // the AI's latest custom design, kept pickable on Review
   const [videoCount, setVideoCount] = useState<number | null>(null); // set on Review; null: from contents and instructions
@@ -85,6 +88,8 @@ export default function NewTraining() {
   const [subsError, setSubsError] = useState("");
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState("");
 
   const topic = picked === -1 ? custom.trim() : topics[picked]?.title ?? "";
   // Videos: 1 by default, what the instructions ask for, at most 1 per 2 minutes.
@@ -277,6 +282,42 @@ export default function NewTraining() {
     }
   };
 
+  // Start from slides the manager already has: the file becomes the
+  // training as it is (no AI), and opens in the editor.
+  const startFromFile = async (f: File) => {
+    setUploadError("");
+    setUploading(true);
+    try {
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      const d = await PptxDoc.load(bytes); // checks it's a real presentation
+      if (!d.count) throw new Error("That presentation has no slides.");
+      const per = Math.max(1, Math.round(minutes / d.count));
+      const id = `t${Date.now()}`;
+      await putDeck(id, bytes);
+      const name = f.name.replace(/\.pptx$/i, "").trim();
+      update((s) => ({
+        ...s,
+        trainings: [
+          {
+            id,
+            topic: d.title(0) || name || "Uploaded slides",
+            minutes: per * d.count,
+            status: "draft",
+            sharedWithTeam: false,
+            transition: d.transition(),
+            source: "uploaded",
+            slides: summarize(d, Array.from({ length: d.count }, () => ({ kind: "idea", title: "", bullets: [], notes: "", minutes: per }))),
+          },
+          ...s.trainings,
+        ],
+      }));
+      router.push(`/manager/training/edit/?id=${id}`);
+    } catch (e) {
+      setUploadError(e instanceof Error && /zip|central directory|end of data/i.test(e.message) ? "That file isn't a .pptx PowerPoint file." : aiErrorMessage(e));
+      setUploading(false);
+    }
+  };
+
   // The subtopic list with its undo, redo, reorder and timing controls: on
   // the Subtopics step and in the Review's Subtopics field.
   const outlineEditor = (
@@ -405,7 +446,7 @@ export default function NewTraining() {
           </nav>
 
           <Panel
-            title={["Choose a topic", "Set the length", "Choose slide contents", "Plan the subtopics", "Instructions for the AI", "Review and generate"][step]}
+            title={["Choose a topic or upload your own slides", "Set the length", "Choose slide contents", "Plan the subtopics", "Instructions for the AI", "Review and generate"][step]}
             subtitle={
               [
                 "Ranked by what this week's team summary shows the team needs most",
@@ -519,19 +560,73 @@ export default function NewTraining() {
                 </form>
               )}
 
+              {step === 0 && (
+                <div className="mt-6 flex flex-col gap-3">
+                  <div className="flex items-center gap-3 text-sm text-muted" aria-hidden="true">
+                    <span className="h-px flex-1 bg-line" />
+                    or
+                    <span className="h-px flex-1 bg-line" />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-surface px-4 py-3.5">
+                    <span className="flex flex-col gap-0.5">
+                      <span className="text-sm font-medium" id="upload-label">
+                        Already have slides?
+                      </span>
+                      <span className="text-sm text-muted" id="upload-hint">
+                        Upload a .pptx and it opens in the editor as it is. You can still revise it with AI there.
+                      </span>
+                    </span>
+                    <label className={btn.secondary + " cursor-pointer has-[:focus-visible]:outline-3 " + (uploading ? "pointer-events-none opacity-60" : "")}>
+                      {uploading ? <Spinner size={16} /> : <Icon name="upload" size={16} />}
+                      {uploading ? "Opening…" : "Upload .pptx"}
+                      <input
+                        type="file"
+                        accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                        className="sr-only"
+                        disabled={uploading}
+                        aria-describedby="upload-hint"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = "";
+                          if (f) startFromFile(f);
+                        }}
+                      />
+                    </label>
+                  </div>
+                  {uploadError && (
+                    <p role="alert" className="text-sm text-danger">
+                      {uploadError}
+                    </p>
+                  )}
+                </div>
+              )}
+
               {step === 1 && (
                 <div className="flex max-w-md flex-col gap-4">
-                  <label className="flex flex-col gap-3 text-sm">
-                    <span className="flex items-baseline justify-between">
-                      <span className="font-medium">Discussion length</span>
-                      <span className="text-h2 font-semibold">{minutes} min</span>
+                  <div className="flex flex-col gap-3 text-sm">
+                    <span className="flex items-center justify-between gap-3">
+                      <label htmlFor="length-minutes" className="font-medium">
+                        Discussion length
+                      </label>
+                      {/* Any whole number of minutes; the slider covers the usual range. */}
+                      <span className="flex items-center gap-1.5 text-h2 font-semibold">
+                        <MinutesInput
+                          id="length-minutes"
+                          value={minutes}
+                          max={60}
+                          onChange={(n) => { setMinutes(n); resetSubs(null); }}
+                          className="min-h-11 w-16 rounded-md border border-line-strong px-2 text-center"
+                        />
+                        min
+                      </span>
                     </span>
                     <input
                       type="range"
+                      aria-label="Discussion length in minutes"
                       min={5}
                       max={30}
-                      step={5}
-                      value={minutes}
+                      step={1}
+                      value={Math.min(30, Math.max(5, minutes))}
                       onChange={(e) => { setMinutes(Number(e.target.value)); resetSubs(null); }}
                       className="w-full accent-brand"
                     />
@@ -539,10 +634,6 @@ export default function NewTraining() {
                       <span>5 min</span>
                       <span>30 min</span>
                     </span>
-                  </label>
-                  <div className="flex items-center justify-between border-t border-line pt-4 text-sm">
-                    <span className="text-muted">Format</span>
-                    <span className="font-medium">Discussion slides (.pptx)</span>
                   </div>
                 </div>
               )}
@@ -640,9 +731,10 @@ export default function NewTraining() {
                   <div className="rounded-xl bg-surface p-4">
                     <h3 className="mb-2 flex flex-wrap items-center justify-between gap-2 text-base font-medium">
                       Your team&apos;s AI rules
-                      <Link href="/manager/goals/?settings=1" className="text-sm font-medium">
-                        Edit in Team settings
-                      </Link>
+                      <button type="button" className={btn.ghost} onClick={() => setRulesOpen(true)}>
+                        <Icon name="edit" size={16} />
+                        Edit rules
+                      </button>
                     </h3>
                     {rules.length ? (
                       <ul className="flex list-disc flex-col gap-1 pl-5 text-sm text-muted">
@@ -678,7 +770,6 @@ export default function NewTraining() {
                   >
                     {minutes} min
                   </ReviewRow>
-                  <ReviewRow label="Format">Discussion slides (.pptx)</ReviewRow>
                   <ReviewRow
                     label="Slide contents"
                     editor={
@@ -858,6 +949,7 @@ export default function NewTraining() {
           </Panel>
         </div>
       </PageBody>
+      <AiRulesDialog open={rulesOpen} onClose={() => setRulesOpen(false)} />
     </>
   );
 }
