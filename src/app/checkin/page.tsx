@@ -4,13 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { emptySurvey, useStore, type Survey } from "@/lib/store";
 import { aiErrorMessage, AiCancelled, useAI, type CheckInAnalysis } from "@/lib/ai";
-import { currentWeekStart, formatWeek, surveyWindow, type Goal } from "@/lib/data";
+import { currentWeekStart, formatWeek, otherTeam, rollUpWeek, surveyWindow, teammateResponses, type Goal } from "@/lib/data";
 import { btn, inputCls, Modal } from "@/components/ui";
 import { Icon } from "@/components/Icon";
 import { AiWait } from "@/components/AiWait";
 import { HowAnswersAreUsed } from "@/components/HowAnswersAreUsed";
 
-const otherTeamGoals: Goal[] = [{ id: "ls1", kind: "goal", title: "Hit the Feb 1 date", description: "", history: [] }];
+const otherTeamGoals = otherTeam.goals;
 
 export default function SurveyPage() {
   const store = useStore();
@@ -83,7 +83,8 @@ export default function SurveyPage() {
     if (unrated.length) {
       setReviewing(false);
       setShowMissing(true);
-      document.getElementById(`row-${unrated[0].id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      // Teams with a missing rating open themselves; scroll once they have.
+      setTimeout(() => document.getElementById(`row-${unrated[0].id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
       return;
     }
     setBusy("submit");
@@ -97,13 +98,20 @@ export default function SurveyPage() {
       return;
     }
     justSubmitted.current = true;
-    update((s) => ({
-      ...s,
-      survey: emptySurvey,
-      mySurveys: [{ date: new Date().toISOString().slice(0, 10), analysis: result }, ...s.mySurveys].slice(0, 30),
-      submittedThisWeek: true,
-      responsesThisWeek: Math.min(s.members.length, s.responsesThisWeek + 1),
-    }));
+    update((s) => {
+      // The demo user's response is the last one needed this week: together
+      // with the teammates' it makes this week's team summary and ratings.
+      const week = rollUpWeek([{ ...result, ratings: s.survey.ratings }, ...teammateResponses], s.goals);
+      return {
+        ...s,
+        survey: emptySurvey,
+        mySurveys: [{ date: new Date().toISOString().slice(0, 10), analysis: result }, ...s.mySurveys].slice(0, 30),
+        submittedThisWeek: true,
+        responsesThisWeek: Math.min(s.members.length, s.responsesThisWeek + 1),
+        weekSummary: week.summary,
+        goals: week.goals,
+      };
+    });
     setAnalysis(null);
     setReviewing(false);
     router.push("/checkin/done/");
@@ -166,10 +174,10 @@ export default function SurveyPage() {
           <h2 id="s-team" className="text-h2 font-medium">
             How do you think the team is doing on these?
           </h2>
-          <p className="text-base text-muted">Rate every one from 1 to 5. 1 = terrible, 5 = fantastic.</p>
+          <p className="text-base text-muted">Open each team and rate every one from 1 to 5. 1 = terrible, 5 = fantastic.</p>
         </div>
         <TeamRatings name={team.name} goals={activeGoals} ratings={survey.ratings} onRate={rate} showMissing={showMissing} />
-        <TeamRatings name="Launch squad" goals={otherTeamGoals} ratings={survey.ratings} onRate={rate} showMissing={showMissing} />
+        <TeamRatings name={otherTeam.name} goals={otherTeamGoals} ratings={survey.ratings} onRate={rate} showMissing={showMissing} />
       </section>
 
       <section aria-label="Anything else">
@@ -278,11 +286,43 @@ function TeamRatings({
   onRate: (id: string, n: number) => void;
   showMissing: boolean;
 }) {
+  // Each team starts collapsed; its header shows how many are rated so far.
+  const [open, setOpen] = useState(false);
+  const done = goals.filter((g) => ratings[g.id] != null).length;
+  const missing = done < goals.length;
+  // After a submit with gaps, teams that still need ratings open themselves.
+  useEffect(() => {
+    if (showMissing && missing) setOpen(true);
+  }, [showMissing, missing]);
+  const listId = `team-${name.replace(/\W+/g, "-").toLowerCase()}`;
   return (
-    // The team name sits just above the card, like Panel titles elsewhere.
-    <div role="group" aria-label={name} className="flex flex-col gap-2">
-      <h3 className="px-1 text-h4 font-medium">{name}</h3>
-      <div className="rounded-2xl bg-canvas px-5 py-2 shadow-[0_1px_3px_rgba(60,64,67,0.25),0_1px_8px_rgba(60,64,67,0.12)]">
+    <div role="group" aria-label={name} className="rounded-2xl bg-canvas shadow-[0_1px_3px_rgba(60,64,67,0.25),0_1px_8px_rgba(60,64,67,0.12)]">
+      <h3>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={listId}
+          onClick={() => setOpen((o) => !o)}
+          className="flex min-h-14 w-full items-center gap-3 rounded-2xl px-5 py-3 text-left hover:bg-surface"
+        >
+          <span className="min-w-0 flex-1 text-h4 font-medium">{name}</span>
+          <span
+            className={
+              "shrink-0 text-base font-medium " + (!missing ? "text-good" : showMissing ? "text-danger" : "text-muted")
+            }
+          >
+            {!missing && <Icon name="check" size={16} className="mr-1 inline align-[-2px]" />}
+            <span aria-hidden="true">
+              {done}/{goals.length}
+            </span>
+            <span className="sr-only">
+              , {done} of {goals.length} rated
+            </span>
+          </span>
+          <Icon name="chevronDown" size={20} className={"shrink-0 transition-transform " + (open ? "rotate-180" : "")} />
+        </button>
+      </h3>
+      <div id={listId} hidden={!open} className="border-t border-line px-5 py-2">
       <ul className="flex flex-col">
         {goals.map((g) => (
           <li

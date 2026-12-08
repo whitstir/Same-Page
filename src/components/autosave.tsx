@@ -38,10 +38,13 @@ export function useAutosave<T>(initial: T, save: (draft: T) => void, delay = 900
   );
 
   // Keep the draft in step with outside changes (undo, reset) while idle.
-  const reset = useCallback((value: T) => {
+  // Pass a function to keep parts of the current draft (e.g. text that isn't
+  // valid yet, so it was never saved).
+  const reset = useCallback((value: T | ((current: T) => T)) => {
     if (timer.current) return;
-    latest.current = value;
-    setDraft(value);
+    const next = typeof value === "function" ? (value as (current: T) => T)(latest.current) : value;
+    latest.current = next;
+    setDraft(next);
   }, []);
 
   useEffect(() => () => {

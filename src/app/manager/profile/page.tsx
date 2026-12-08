@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useStore } from "@/lib/store";
 import { AiCancelled, useAI } from "@/lib/ai";
-import type { ManagerProfile } from "@/lib/data";
+import { phoneProblem, type ManagerProfile } from "@/lib/data";
 import { btn, ConfirmDelete, inputCls, PageBody, PageHeader, Panel, SaveStatus } from "@/components/ui";
 import { Icon } from "@/components/Icon";
 import { LeaveGuard, useAutosave } from "@/components/autosave";
@@ -15,20 +15,32 @@ export default function ManagerProfilePage() {
   const { managerProfile: p, edit } = useStore();
   const auto = useAutosave<Contact>(
     { name: p.name, email: p.email, phone: p.phone, slack: p.slack, show: p.show },
-    (d) => edit("Profile saved", (s) => ({ ...s, managerProfile: { ...s.managerProfile, ...d } }), "manager-profile"),
+    // A phone number that isn't valid isn't saved; the last good one stays.
+    (d) =>
+      edit(
+        "Profile saved",
+        (s) => ({ ...s, managerProfile: { ...s.managerProfile, ...d, phone: phoneProblem(d.phone) ? s.managerProfile.phone : d.phone } }),
+        "manager-profile",
+        "Profile change undone",
+      ),
   );
   const { reset } = auto;
-  useEffect(() => reset({ name: p.name, email: p.email, phone: p.phone, slack: p.slack, show: p.show }), [p, reset]);
+  // An invalid phone number stays in the box (with its error) after the save.
+  useEffect(
+    () => reset((cur) => ({ name: p.name, email: p.email, phone: phoneProblem(cur.phone) ? cur.phone : p.phone, slack: p.slack, show: p.show })),
+    [p, reset],
+  );
   const set = (patch: Partial<Contact>) => auto.change((d) => ({ ...d, ...patch }));
   const d = auto.draft;
   const first = d.name.split(" ")[0] || "you";
+  const phoneError = phoneProblem(d.phone);
 
   const methods = [
     { key: "email" as const, label: "Email", type: "email", autoComplete: "email", preview: `Email ${first}` },
     { key: "phone" as const, label: "Phone", type: "tel", autoComplete: "tel", preview: `Call or text ${first}` },
     { key: "slack" as const, label: "Slack link", type: "url", autoComplete: "url", preview: `Message ${first} on Slack` },
   ];
-  const shown = methods.filter((m) => d.show[m.key] && d[m.key]);
+  const shown = methods.filter((m) => d.show[m.key] && d[m.key] && !(m.key === "phone" && phoneError));
 
   return (
     <>
@@ -51,8 +63,15 @@ export default function ManagerProfilePage() {
                       autoComplete={m.autoComplete}
                       value={d[m.key]}
                       onChange={(e) => set({ [m.key]: e.target.value } as Partial<Contact>)}
-                      className={inputCls}
+                      aria-invalid={m.key === "phone" && !!phoneError}
+                      aria-describedby={m.key === "phone" && phoneError ? "pm-phone-error" : undefined}
+                      className={inputCls + (m.key === "phone" && phoneError ? " border-danger" : "")}
                     />
+                    {m.key === "phone" && phoneError && (
+                      <span id="pm-phone-error" role="alert" className="font-normal text-danger">
+                        {phoneError} Your number won&apos;t be saved until it&apos;s fixed.
+                      </span>
+                    )}
                   </label>
                   <label className="flex min-h-11 cursor-pointer items-center gap-2 text-base">
                     <input
@@ -90,8 +109,8 @@ function TeamsPanel() {
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [deleting, setDeleting] = useState<Team | null>(null);
-  const setTeams = (msg: string, fn: (t: Team[]) => Team[]) =>
-    edit(msg, (s) => ({ ...s, managerProfile: { ...s.managerProfile, teams: fn(s.managerProfile.teams) } }));
+  const setTeams = (msg: string, undone: string, fn: (t: Team[]) => Team[]) =>
+    edit(msg, (s) => ({ ...s, managerProfile: { ...s.managerProfile, teams: fn(s.managerProfile.teams) } }), undefined, undone);
 
   return (
     <Panel
@@ -112,7 +131,7 @@ function TeamsPanel() {
           onSubmit={(e) => {
             e.preventDefault();
             if (!name.trim()) return;
-            setTeams(`${name.trim()} created`, (t) => [...t, { id: `t${Date.now()}`, name: name.trim(), role: "Manager" }]);
+            setTeams(`${name.trim()} created`, `New team ${name.trim()} undone`, (t) => [...t, { id: `t${Date.now()}`, name: name.trim(), role: "Manager" }]);
             setName("");
             setAdding(false);
           }}
@@ -140,7 +159,7 @@ function TeamsPanel() {
               id={`role-${t.id}`}
               value={t.role}
               onChange={(e) =>
-                setTeams(`Role on ${t.name} changed`, (ts) => ts.map((x) => (x.id === t.id ? { ...x, role: e.target.value as Team["role"] } : x)))
+                setTeams(`Role on ${t.name} changed`, `Role change on ${t.name} undone`, (ts) => ts.map((x) => (x.id === t.id ? { ...x, role: e.target.value as Team["role"] } : x)))
               }
               className={inputCls + " w-auto"}
             >

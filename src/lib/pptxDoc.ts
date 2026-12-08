@@ -773,6 +773,29 @@ export class PptxDoc {
     return id;
   }
 
+  /**
+   * Put the video from `src` on slide i: in its "Add a video here" spot, or
+   * in place of the video already there (same position and size).
+   */
+  setVideo(i: number, src: PptxDoc) {
+    const path = this.slidePaths()[i];
+    const doc = parse(this.read(path));
+    const old = Array.from(doc.getElementsByTagNameNS(NS.p, "pic")).find((p) => p.getElementsByTagNameNS(NS.a, "videoFile").length);
+    let box: { x: number; y: number; w: number; h: number } | undefined;
+    if (old) {
+      const off = old.getElementsByTagNameNS(NS.a, "off")[0];
+      const ext = old.getElementsByTagNameNS(NS.a, "ext")[0];
+      const n = (el: Element | undefined, a: string) => Number(el?.getAttribute(a) ?? 0) / EMU;
+      box = { x: n(off, "x"), y: n(off, "y"), w: n(ext, "cx"), h: n(ext, "cy") };
+      old.parentNode?.removeChild(old);
+      this.write(path, serialize(doc));
+      // The caption linked to the old video; it now just names the source.
+      const cap = this.textBoxes(i).find((b) => b.name === "sp:videocap");
+      if (cap) this.setText(i, cap.id, "Video · YouTube. Plays in PowerPoint for Microsoft 365.");
+    }
+    return this.insertVideo(i, src, box);
+  }
+
   /** Whether slide i has an "Add a video here" spot waiting for a video. */
   hasVideoSlot(i: number) {
     return /name="videoslot"/.test(this.slideXml(i));

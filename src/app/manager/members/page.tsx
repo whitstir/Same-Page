@@ -20,10 +20,16 @@ export default function MembersPage() {
       .map((e) => e.trim())
       .filter((e) => /.+@.+\..+/.test(e));
     if (!list.length) return;
-    edit(list.length === 1 ? "Invite sent" : `${list.length} invites sent`, (s) => ({
-      ...s,
-      members: [...s.members, ...list.map((e, k) => ({ id: `m${Date.now()}${k}`, name: e, status: "invite pending" as const }))],
-    }));
+    edit(
+      list.length === 1 ? "Invite sent" : `${list.length} invites sent`,
+      (s) => ({
+        ...s,
+        members: [...s.members, ...list.map((e, k) => ({ id: `m${Date.now()}${k}`, name: e, status: "invite pending" as const }))],
+      }),
+      undefined,
+      // Undoing cancels the invite; say so plainly.
+      list.length === 1 ? `Invite to ${list[0]} canceled. Their invite link won't work.` : `${list.length} invites canceled. Their invite links won't work.`,
+    );
     setEmails("");
   };
 
@@ -52,7 +58,7 @@ export default function MembersPage() {
             type="button"
             className={btn.secondary}
             onClick={() => {
-              navigator.clipboard?.writeText("https://example.com/join/product-design").catch(() => {});
+              navigator.clipboard?.writeText(`https://example.com/join/${team.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`).catch(() => {});
               setCopied(true);
               setTimeout(() => setCopied(false), 2000);
             }}

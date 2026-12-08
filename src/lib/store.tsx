@@ -25,6 +25,7 @@ import {
   type MemberProfile,
   type Slide,
   type TeamSetup,
+  type TeamSummary,
   type Training,
 } from "./data";
 import type { CheckInAnalysis } from "./ai";
@@ -48,6 +49,9 @@ export type State = {
   survey: Survey;
   submittedThisWeek: boolean;
   responsesThisWeek: number; // team count shown to the manager
+  // This week's team summary, made when the last needed response comes in
+  // (the demo user's survey); null until then.
+  weekSummary: TeamSummary | null;
   // AI summaries of this browser's own surveys. The raw answers are never
   // kept after submitting.
   mySurveys: { date: string; analysis: CheckInAnalysis }[];
@@ -62,11 +66,12 @@ const initialState: State = {
   memberProfile: initialMemberProfile,
   survey: emptySurvey,
   submittedThisWeek: false,
-  responsesThisWeek: 6,
+  responsesThisWeek: 2, // the two teammates; the demo user's survey is the third
+  weekSummary: null,
   mySurveys: [],
 };
 
-const KEY = "samepage-prototype-v2";
+const KEY = "samepage-prototype-v4"; // v4: 3-person team, summary built from the survey
 const MAX_HISTORY = 50;
 
 type Toast = { id: number; message: string; undo: boolean };
@@ -74,8 +79,11 @@ type Toast = { id: number; message: string; undo: boolean };
 type Store = State & {
   /** Change state without recording undo history (navigation flags, survey drafts). */
   update: (fn: (s: State) => State) => void;
-  /** An undoable change. Calls with the same `key` close together share one undo step. */
-  edit: (message: string, fn: (s: State) => State, key?: string) => void;
+  /** An undoable change. Calls with the same `key` close together share one undo step.
+   * Undoing says "<thing> undone", the thing being the message without its
+   * last word ("AI rules saved" → "AI rules undone"). `undone` replaces that
+   * when it would read wrong (e.g. "Invite canceled …" for "Invite sent"). */
+  edit: (message: string, fn: (s: State) => State, key?: string, undone?: string) => void;
   /** A permanent delete: applies the change and clears undo history. */
   remove: (message: string, fn: (s: State) => State) => void;
   /** Undo / redo the last edit made on the current page. */
@@ -100,7 +108,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   stateRef.current = state;
   // History entries: the page they were made on, what they did, and the state
   // before and after. `future` is newest-first.
-  type Entry = { scope: string; message: string; before: State; after: State };
+  type Entry = { scope: string; message: string; undone?: string; before: State; after: State };
   const past = useRef<Entry[]>([]);
   const future = useRef<Entry[]>([]);
   const pathname = usePathname() || "/";
@@ -139,7 +147,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const update = useCallback((fn: (s: State) => State) => setState(fn), []);
 
   const edit = useCallback(
-    (message: string, fn: (s: State) => State, key?: string) => {
+    (message: string, fn: (s: State) => State, key?: string, undone?: string) => {
       const now = Date.now();
       const here = scopeRef.current;
       const before = stateRef.current;
@@ -149,7 +157,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (merge) {
         last.after = after;
       } else {
-        past.current = [...past.current, { scope: here, message, before, after }].slice(-MAX_HISTORY);
+        past.current = [...past.current, { scope: here, message, undone, before, after }].slice(-MAX_HISTORY);
         future.current = future.current.filter((e) => e.scope !== here);
         setHistoryTick((n) => n + 1);
         show(message, true);
@@ -191,7 +199,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     lastKey.current = null;
     setHistoryTick((n) => n + 1);
     restore(e.after, e.before);
-    show(`Undone: ${e.message}`, false);
+    show(e.undone ?? `${e.message.replace(/ (saved|added|created|changed|updated|sent)$/, "")} undone`, false);
   }, [show]);
 
   const redo = useCallback(() => {
@@ -250,6 +258,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     future.current = [];
     setHistoryTick((n) => n + 1);
     setState(initialState);
+    // Edited or uploaded slide files go too, so the demo decks are built fresh.
+    import("./deckStore").then((m) => m.clearDecks()).catch(() => {});
   }, []);
 
   void historyTick; // re-render when history changes so canUndo/canRedo stay current
