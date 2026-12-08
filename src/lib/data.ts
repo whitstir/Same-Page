@@ -3,7 +3,7 @@
 // steps call Claude through src/lib/ai.tsx; the templates below are only
 // used as a fallback when the AI can't be reached.
 
-import type { ThemeId, TransitionId } from "./themes";
+import type { CustomDesign, ThemeId, TransitionId } from "./themes";
 
 export type Goal = {
   id: string;
@@ -43,8 +43,10 @@ export type Training = {
   // are the training's .pptx file, stored by src/lib/deckStore.ts.
   slides: Slide[];
   theme?: ThemeId; // unset: the team's default theme
+  design?: CustomDesign; // the AI's custom colors and fonts on top of `theme`
   transition?: TransitionId | "original";
   source?: "generated" | "uploaded";
+  notice?: string; // shown once in the editor after generating, e.g. a missing video
 };
 
 // Rules the AI follows for every training unless the manager's instructions
@@ -213,6 +215,20 @@ export const contentOptions = [
 ] as const;
 
 export type ContentId = (typeof contentOptions)[number]["id"];
+
+/** Most video slides a training can hold: one per 2 minutes, at least 1.
+ * The AI function uses the same rule (supabase/functions/ai/index.ts). */
+export const videoLimit = (minutes: number) => Math.max(1, Math.floor(minutes / 2));
+
+const numberWords: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+
+/** How many videos the instructions ask for ("include 2 videos", "three YouTube videos"), or null. */
+export function videosAsked(instructions: string): number | null {
+  const m = instructions.toLowerCase().match(/\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:[a-z-]+\s+){0,2}videos?\b/);
+  if (!m) return null;
+  const n = numberWords[m[1]] ?? Number(m[1]);
+  return n > 0 ? n : null;
+}
 
 export function suggestSubtopics(topic: string, minutes: number) {
   const parts = [

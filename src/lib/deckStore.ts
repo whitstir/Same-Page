@@ -39,9 +39,9 @@ export const deleteDeck = (id: string) => tx("readwrite", (s) => s.delete(id));
 export async function loadDeck(t: Training, teamTheme: ThemeId): Promise<Uint8Array> {
   const saved = await getDeck(t.id);
   if (saved) return saved;
-  const theme = t.theme ?? teamTheme;
-  const { themes } = await import("./themes");
-  const bytes = await buildDeck(planFromSlides(t.slides, t.topic), theme, t.transition && t.transition !== "original" ? t.transition : themes[theme].transition, t.topic);
+  const { resolveTheme } = await import("./themes");
+  const theme = resolveTheme(t.theme ?? teamTheme, t.design);
+  const bytes = await buildDeck(planFromSlides(t.slides, t.topic), theme, t.transition && t.transition !== "original" ? t.transition : theme.transition, t.topic);
   await putDeck(t.id, bytes);
   return bytes;
 }

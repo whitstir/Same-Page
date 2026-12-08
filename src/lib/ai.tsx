@@ -8,7 +8,7 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState } fro
 import { btn, inputCls, Modal } from "@/components/ui";
 import type { Slide } from "./data";
 import type { DeckSlide } from "./deck";
-import type { LayoutId } from "./themes";
+import type { LayoutId, MotifId, PaletteKey, ThemeId } from "./themes";
 import type { SlideOp } from "./pptxDoc";
 
 export const AI_URL =
@@ -28,6 +28,23 @@ export type CheckInAnalysis = {
   trainingNeeds: string[];
 };
 
+/** The design job's answer. Empty strings mean "keep the theme's own". */
+export type DesignChoice = {
+  mentioned: boolean; // the instructions asked for a look
+  tier: "theme" | "colors" | "custom";
+  theme: ThemeId;
+  name: string;
+  colors: Partial<Record<PaletteKey, string>>;
+  headFont: string;
+  bodyFont: string;
+  motif: MotifId | "none" | ""; // decorative graphics; "none" removes them, "" keeps what's there
+  motifColor: string; // hex for the graphics only, "" for the accent (or what they have now)
+  reason: string;
+};
+
+/** A checked YouTube video the manager can pick. `seconds` is null when the length isn't known. */
+export type VideoOption = { url: string; title: string; channel: string; seconds: number | null; thumbnail: string };
+
 /** A slide as the AI plans it: empty strings and lists mean "not used". */
 export type AiDeckSlide = {
   layout: LayoutId;
@@ -41,6 +58,7 @@ export type AiDeckSlide = {
   right: { heading: string; bullets: string[] };
   notes: string;
   minutes: number;
+  videoQuery: string;
   video?: { title: string; url: string };
 };
 
@@ -71,6 +89,7 @@ type Jobs = {
       summary: unknown; // null when the manager turned off "Consider survey results"
       instructions: string;
       rules: string[];
+      videos?: number; // set by the manager on Review; wins over the instructions
     };
     output: { slides: AiDeckSlide[]; videoNote: string };
   };
@@ -86,16 +105,49 @@ type Jobs = {
       request: string;
       theme: { name: string; headFont: string; bodyFont: string; colors: Record<string, string> } | null;
       rules: string[];
+      history?: string[]; // earlier requests this session and what happened to them
     };
     output: { summary: string; ops: SlideOp[] };
   };
   // Change only the words on one slide (fast path).
   words: {
-    input: { boxes: { id: string; label: string; text: string }[]; notes: string; topic: string; outline: string[]; index: number; request: string; rules: string[] };
+    input: { boxes: { id: string; label: string; text: string }[]; notes: string; topic: string; outline: string[]; index: number; request: string; rules: string[]; history?: string[] };
     output: { summary: string; boxes: { id: string; text: string }[]; notes: string | null };
   };
+  // Pick the deck's design (theme, colors, fonts) from the manager's instructions.
+  design: {
+    input: {
+      instructions: string;
+      topic: string;
+      allowCustom: boolean;
+      teamTheme: string;
+      themes: { id: string; name: string; about: string; colors: Record<string, string>; headFont: string; bodyFont: string }[];
+      fonts: string[];
+      // The deck's design now, when an existing deck's look is being changed.
+      current?: { theme: string; name: string; colors: Record<string, string>; headFont: string; bodyFont: string; motif: string; motifColor: string };
+      previous?: { result: unknown; problems: string[] };
+      // Earlier design requests in this session and what came of them, oldest first.
+      history?: string[];
+      motifs: string[];
+    };
+    output: DesignChoice;
+  };
   // Is a message an instruction about the slides?
-  check: { input: { topic: string; request: string }; output: { related: boolean; wordingOnly: boolean } };
+  check: {
+    input: { topic: string; request: string; limits: { id: string; what: string }[] };
+    output: { related: boolean; wordingOnly: boolean; video: boolean; deckStyle: boolean; limit: string };
+  };
+  // "Add a video": which slide(s), and up to 3 checked YouTube videos for each.
+  video: {
+    input: {
+      request: string;
+      topic: string;
+      scope: "slide" | "all";
+      slides: { index: number; title: string; text: string; minutes: number; hasVideo: boolean; hasSlot: boolean }[];
+      rules: string[];
+    };
+    output: { message: string; placements: { index: number; query: string; options: VideoOption[] }[] };
+  };
 };
 
 export type Job = keyof Jobs;
@@ -114,6 +166,7 @@ export function toDeckSlide(s: AiDeckSlide): DeckSlide {
     left: col(s.left),
     right: col(s.right),
     video: s.video,
+    videoQuery: s.layout === "video" && !s.video ? s.videoQuery || undefined : undefined,
     notes: s.notes,
     minutes: Math.max(1, Math.round(s.minutes || 1)),
   };
