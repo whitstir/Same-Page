@@ -62,6 +62,23 @@ export function PastTrainings() {
   );
 }
 
+// Steps through a training's slides, with its speaker notes. Also used on
+// the manager's Trainings tab.
+export function SlideViewerDialog({ t, onClose }: { t: Training | null; onClose: () => void }) {
+  const [i, setI] = useState(0);
+  const [showNotes, setShowNotes] = useState(false);
+  const [shown, setShown] = useState<string | null>(null);
+  if ((t?.id ?? null) !== shown) {
+    setShown(t?.id ?? null);
+    setI(0);
+  }
+  return (
+    <Modal open={!!t} onClose={onClose} title={t?.topic ?? ""} wide>
+      {t && <Viewer t={t} i={i} setI={setI} showNotes={showNotes} setShowNotes={setShowNotes} onFinish={onClose} />}
+    </Modal>
+  );
+}
+
 function Viewer({
   t,
   i,

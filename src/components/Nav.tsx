@@ -10,7 +10,7 @@ type NavLink = { href: string; label: string; icon: IconName };
 
 const managerLinks: NavLink[] = [
   { href: "/manager/", label: "Overview", icon: "home" },
-  { href: "/manager/training/new/", label: "Trainings", icon: "slides" },
+  { href: "/manager/trainings/", label: "Trainings", icon: "slides" },
   { href: "/manager/goals/", label: "Team Goals", icon: "chart" },
   { href: "/manager/members/", label: "Members", icon: "users" },
 ];
@@ -27,7 +27,7 @@ function isActive(pathname: string, href: string) {
   const p = norm(pathname);
   if (href === "/manager/") return p === "/manager/";
   if (href === "/home/") return p === "/home/" || p.startsWith("/checkin/");
-  if (href === "/manager/training/new/") return p.startsWith("/manager/training/");
+  if (href === "/manager/trainings/") return p.startsWith("/manager/training");
   return p.startsWith(href);
 }
 

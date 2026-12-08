@@ -1,21 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 import { useStore } from "@/lib/store";
-import { currentWeekStart, formatDate, formatWeek, weeklySummaries, type Training } from "@/lib/data";
-import { deleteDeck, downloadTraining } from "@/lib/deckStore";
-import { btn, ButtonLink, ConfirmDelete, Modal, PageBody, PageHeader, Panel, ShowMore, Tag, useShowMore } from "@/components/ui";
+import { currentWeekStart, formatDate, formatWeek, weeklySummaries } from "@/lib/data";
+import { btn, ButtonLink, PageBody, PageHeader, Panel, ShowMore, useShowMore } from "@/components/ui";
 import { Icon } from "@/components/Icon";
-import { TrainingSteps } from "@/components/TrainingSteps";
+import { TrainingRows } from "@/components/TrainingList";
 import { HowSummariesWork } from "@/components/HowSummariesWork";
-
-function status(t: Training) {
-  if (t.status === "draft") return <Tag>Draft</Tag>;
-  if (t.status === "published") return <Tag tone="info">Scheduled · {formatDate(t.discussionDate)}</Tag>;
-  if (t.sharedWithTeam) return <Tag tone="good">Shared with team</Tag>;
-  return <Tag tone="warn">Ready to share</Tag>;
-}
 
 export default function Overview() {
   const { members, goals, trainings, responsesThisWeek, weekSummary, team, update } = useStore();
@@ -141,90 +132,22 @@ export default function Overview() {
 }
 
 function TrainingsPanel() {
-  const { trainings, updateTraining, remove, team } = useStore();
+  const { trainings } = useStore();
   const paging = useShowMore(trainings.length);
-  const [deleting, setDeleting] = useState<Training | null>(null);
-  const [viewAll, setViewAll] = useState(false);
 
   return (
     <Panel
       title="Trainings"
       actions={
-        <button type="button" className={btn.ghost + " underline underline-offset-[3px]"} onClick={() => setViewAll(true)}>
+        <Link href="/manager/trainings/" className={btn.ghost + " underline underline-offset-[3px]"}>
           View all trainings
-        </button>
+        </Link>
       }
       bodyClassName=""
     >
       {trainings.length === 0 && <p className="px-5 py-5 text-base text-muted">No trainings yet.</p>}
-      <ul>
-        {trainings.slice(0, paging.visible).map((t) => (
-          <li key={t.id} className="flex flex-wrap items-center gap-3 border-t-2 border-canvas px-5 py-3 first:border-t-0">
-            <span className="flex min-w-0 flex-[1_1_16rem] flex-col items-start gap-1">
-              <span className="text-h4 font-medium">{t.topic}</span>
-              <TrainingSteps t={t} compact />
-            </span>
-            <span className="flex flex-wrap items-center gap-1">
-              {t.status === "published" && (
-                <button type="button" className={btn.secondary} onClick={() => updateTraining(t.id, (x) => ({ ...x, status: "completed" }))}>
-                  Mark discussion done
-                </button>
-              )}
-              {t.status === "completed" && !t.sharedWithTeam && (
-                <button type="button" className={btn.primary} onClick={() => updateTraining(t.id, (x) => ({ ...x, sharedWithTeam: true }))}>
-                  Share with team
-                </button>
-              )}
-              {t.status === "completed" && t.sharedWithTeam && (
-                <button type="button" className={btn.ghost} onClick={() => updateTraining(t.id, (x) => ({ ...x, sharedWithTeam: false }))}>
-                  Stop sharing
-                </button>
-              )}
-              <Link href={`/manager/training/edit/?id=${t.id}`} className={btn.ghost} aria-label={`Edit ${t.topic}`}>
-                Edit
-              </Link>
-              <button type="button" onClick={() => downloadTraining(t, team.theme)} aria-label={`Download ${t.topic} as PowerPoint`} title="Download .pptx" className={btn.icon}>
-                <Icon name="download" size={20} />
-              </button>
-              <button type="button" onClick={() => setDeleting(t)} aria-label={`Delete ${t.topic}`} title="Delete" className={btn.icon}>
-                <Icon name="trash" size={20} />
-              </button>
-            </span>
-          </li>
-        ))}
-      </ul>
+      <TrainingRows list={trainings.slice(0, paging.visible)} />
       <ShowMore more={paging.more} noun={["training", "trainings"]} onMore={paging.showMore} canFewer={paging.canFewer} onFewer={paging.showFewer} />
-
-      <Modal open={viewAll} onClose={() => setViewAll(false)} title="All trainings" wide>
-        <ul className="flex max-h-[60vh] flex-col overflow-y-auto rounded-2xl bg-surface">
-          {trainings.map((t) => (
-            <li key={t.id} className="flex flex-wrap items-center gap-3 border-t-2 border-canvas px-5 py-3 first:border-t-0">
-              <span className="min-w-0 flex-1 text-base font-medium">{t.topic}</span>
-              {status(t)}
-              <Link href={`/manager/training/edit/?id=${t.id}`} className={btn.ghost} aria-label={`Edit ${t.topic}`}>
-                Edit
-              </Link>
-            </li>
-          ))}
-        </ul>
-        <button type="button" className={btn.primary + " self-end"} onClick={() => setViewAll(false)}>
-          Close
-        </button>
-      </Modal>
-
-      <ConfirmDelete
-        open={!!deleting}
-        title={`Delete "${deleting?.topic}"?`}
-        body="The slides, speaker notes and discussion date will be permanently deleted. Members lose access if it was shared."
-        action="Delete training"
-        onCancel={() => setDeleting(null)}
-        onConfirm={() => {
-          const t = deleting!;
-          setDeleting(null);
-          deleteDeck(t.id).catch(() => {});
-          remove(`"${t.topic}" permanently deleted`, (s) => ({ ...s, trainings: s.trainings.filter((x) => x.id !== t.id) }));
-        }}
-      />
     </Panel>
   );
 }
