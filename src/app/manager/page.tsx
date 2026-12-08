@@ -8,6 +8,7 @@ import { deleteDeck, downloadTraining } from "@/lib/deckStore";
 import { btn, ButtonLink, ConfirmDelete, Modal, PageBody, PageHeader, Panel, ShowMore, Tag, useShowMore } from "@/components/ui";
 import { Icon } from "@/components/Icon";
 import { TrainingSteps } from "@/components/TrainingSteps";
+import { HowSummariesWork } from "@/components/HowSummariesWork";
 
 function status(t: Training) {
   if (t.status === "draft") return <Tag>Draft</Tag>;
@@ -98,6 +99,7 @@ export default function Overview() {
         <Panel
           title="Team summary"
           subtitle={unlocked ? `From ${responsesThisWeek} anonymous responses` : "Anonymous"}
+          actions={<HowSummariesWork topic="summary" />}
           bodyClassName="flex flex-col gap-3 p-5"
         >
           {unlocked ? (

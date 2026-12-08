@@ -9,6 +9,7 @@ import { btn, ConfirmDelete, inputCls, Modal, PageBody, PageHeader, SaveStatus, 
 import { Icon } from "@/components/Icon";
 import { GoalChart, Sparkline, VALUE_ACCENT, weekIndex } from "@/components/GoalChart";
 import { useAutosave } from "@/components/autosave";
+import { HowSummariesWork } from "@/components/HowSummariesWork";
 
 type Kind = Goal["kind"];
 const words = (k: Kind) => (k === "goal" ? { one: "goal", many: "goals", Title: "Goals" } : { one: "value", many: "values", Title: "Values" });
@@ -25,6 +26,12 @@ export default function TeamGoalsPage() {
     <>
       <PageHeader
         title="Team Goals"
+        meta={
+          <div className="flex flex-wrap items-center gap-x-3">
+            <span>Team averages from anonymous weekly ratings.</span>
+            <HowSummariesWork topic="ratings" />
+          </div>
+        }
         actions={
           <>
             {/* Undo and redo only cover edits made on this page. */}
