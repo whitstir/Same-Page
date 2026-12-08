@@ -20,10 +20,16 @@ export default function MembersPage() {
       .map((e) => e.trim())
       .filter((e) => /.+@.+\..+/.test(e));
     if (!list.length) return;
-    edit(list.length === 1 ? "Invite sent" : `${list.length} invites sent`, (s) => ({
-      ...s,
-      members: [...s.members, ...list.map((e, k) => ({ id: `m${Date.now()}${k}`, name: e, status: "invite pending" as const }))],
-    }));
+    edit(
+      list.length === 1 ? "Invite sent" : `${list.length} invites sent`,
+      (s) => ({
+        ...s,
+        members: [...s.members, ...list.map((e, k) => ({ id: `m${Date.now()}${k}`, name: e, status: "invite pending" as const }))],
+      }),
+      undefined,
+      // Undoing cancels the invite; say so plainly.
+      list.length === 1 ? `Invite to ${list[0]} canceled. Their invite link won't work.` : `${list.length} invites canceled. Their invite links won't work.`,
+    );
     setEmails("");
   };
 

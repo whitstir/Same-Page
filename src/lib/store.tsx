@@ -74,8 +74,10 @@ type Toast = { id: number; message: string; undo: boolean };
 type Store = State & {
   /** Change state without recording undo history (navigation flags, survey drafts). */
   update: (fn: (s: State) => State) => void;
-  /** An undoable change. Calls with the same `key` close together share one undo step. */
-  edit: (message: string, fn: (s: State) => State, key?: string) => void;
+  /** An undoable change. Calls with the same `key` close together share one undo step.
+   * `undone` is what undoing it says, when "Undone: <message>" would read wrong
+   * (e.g. "Invite canceled" rather than "Undone: Invite sent"). */
+  edit: (message: string, fn: (s: State) => State, key?: string, undone?: string) => void;
   /** A permanent delete: applies the change and clears undo history. */
   remove: (message: string, fn: (s: State) => State) => void;
   /** Undo / redo the last edit made on the current page. */
@@ -100,7 +102,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   stateRef.current = state;
   // History entries: the page they were made on, what they did, and the state
   // before and after. `future` is newest-first.
-  type Entry = { scope: string; message: string; before: State; after: State };
+  type Entry = { scope: string; message: string; undone?: string; before: State; after: State };
   const past = useRef<Entry[]>([]);
   const future = useRef<Entry[]>([]);
   const pathname = usePathname() || "/";
@@ -139,7 +141,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const update = useCallback((fn: (s: State) => State) => setState(fn), []);
 
   const edit = useCallback(
-    (message: string, fn: (s: State) => State, key?: string) => {
+    (message: string, fn: (s: State) => State, key?: string, undone?: string) => {
       const now = Date.now();
       const here = scopeRef.current;
       const before = stateRef.current;
@@ -149,7 +151,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (merge) {
         last.after = after;
       } else {
-        past.current = [...past.current, { scope: here, message, before, after }].slice(-MAX_HISTORY);
+        past.current = [...past.current, { scope: here, message, undone, before, after }].slice(-MAX_HISTORY);
         future.current = future.current.filter((e) => e.scope !== here);
         setHistoryTick((n) => n + 1);
         show(message, true);
@@ -191,7 +193,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     lastKey.current = null;
     setHistoryTick((n) => n + 1);
     restore(e.after, e.before);
-    show(`Undone: ${e.message}`, false);
+    show(e.undone ?? `Undone: ${e.message}`, false);
   }, [show]);
 
   const redo = useCallback(() => {
