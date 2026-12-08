@@ -41,9 +41,6 @@ export default function DonePage() {
           <Link href="/profile/" className={btn.secondary}>
             Update profile
           </Link>
-          <button type="button" className={btn.secondary} onClick={() => window.close()}>
-            Close this window
-          </button>
         </div>
       </div>
 
