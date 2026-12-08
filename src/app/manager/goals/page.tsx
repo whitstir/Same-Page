@@ -211,6 +211,13 @@ function GoalForm({
       }}
     >
       <h3 className="text-h4 font-medium">{goal ? "Adjust wording" : `New ${w.one}`}</h3>
+      {goal && (
+        // Rewording keeps the ratings, so it's for small fixes, not a new goal.
+        <p role="note" className="rounded-md bg-warn-soft/60 p-3 text-sm text-warn">
+          For small wording fixes only. This {w.one}&apos;s past ratings stay with it, so to replace it with a different {w.one}, delete it and add a
+          new one instead.
+        </p>
+      )}
       <div className="grid gap-3 sm:grid-cols-[1fr_12rem]">
         <label className="flex flex-col gap-1.5 text-sm font-medium" htmlFor={`${id}-title`}>
           Title
