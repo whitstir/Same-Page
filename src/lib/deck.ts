@@ -21,6 +21,7 @@ export type DeckSlide = {
   right?: { heading: string; bullets: string[] };
   video?: { title: string; url: string };
   videoQuery?: string; // what to look for, when no video was found yet
+  slotHint?: string; // the second line in an empty video spot
   notes: string;
   minutes: number;
 };
@@ -130,7 +131,7 @@ function addSlide(pptx: Pptx, s: DeckSlide, t: Theme) {
       slide.addText(
         [
           { text: "Add a video here", options: { bold: true, fontSize: 20, color: t.label, breakLine: true } },
-          { text: s.videoQuery ? `Suggested search: ${s.videoQuery}` : "No checked video was found for this slide.", options: { fontSize: 14, color: t.muted } },
+          { text: s.slotHint ?? (s.videoQuery ? `Suggested search: ${s.videoQuery}` : "No checked video was found for this slide."), options: { fontSize: 14, color: t.muted } },
         ],
         {
           fontFace: t.bodyFont, x: left, y: 2.05, w: vw, h: vw * 0.5625, align: "center", valign: "middle", margin: 12,

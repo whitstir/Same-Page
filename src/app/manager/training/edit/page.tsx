@@ -15,7 +15,7 @@ import { chooseDesign, describeDesign } from "@/lib/design";
 import { aiLimits, type AiLimit, type LimitAction } from "@/lib/aiLimits";
 import { downloadBytes, summarize, useDeck } from "@/lib/deckStore";
 import { PptxDoc, type SlideOp, type SlideVideo } from "@/lib/pptxDoc";
-import { buildDeck, videoSource, youtubeEmbed } from "@/lib/deck";
+import { buildDeck, videoSource, youtubeEmbed, type DeckSlide } from "@/lib/deck";
 import { resolveTheme, themeList, themes, transitionList, type CustomDesign, type ThemeId, type TransitionId } from "@/lib/themes";
 import { btn, btnSm, inputCls, MinutesInput, Modal, PageHeader } from "@/components/ui";
 import { Icon } from "@/components/Icon";
@@ -125,10 +125,9 @@ function Editor() {
   // The right sidebar shows either the AI chat or this slide's fields; it
   // stays as set while switching slides.
   const [panel, setPanel] = useState<"ai" | "edit">("ai");
-  const [videoOpen, setVideoOpen] = useState(false); // "Add video": paste a YouTube link
-  const [videoUrl, setVideoUrl] = useState("");
-  const [videoError, setVideoError] = useState("");
-  const [videoAdding, setVideoAdding] = useState(false);
+  const [videoAdding, setVideoAdding] = useState(false); // embedding a pasted YouTube link
+  const [addOpen, setAddOpen] = useState(false); // the + menu of slide templates
+  const [adding, setAdding] = useState(false);
   const [touring, setTouring] = useState(false);
   const [bannerHidden, setBannerHidden] = useState(false);
   const [busy, setBusy] = useState(""); // theme rebuild / upload in progress
@@ -217,41 +216,43 @@ function Editor() {
   const themeId: ThemeId = t.theme ?? team.theme;
   const look = resolveTheme(themeId, t.design); // the theme with the AI's custom design, if any
 
-  // "Add video" with a pasted YouTube link, no AI. It fills this slide's
-  // "Add a video here" spot; otherwise it becomes a new video slide after this
-  // one (on an uploaded deck, it goes on this slide's right side instead).
-  const addVideoByLink = async () => {
-    if (!doc || videoAdding) return;
-    const url = videoUrl.trim();
-    if (!youtubeEmbed(url)) {
-      setVideoError("That isn't a YouTube video link. Copy the address of the video's page, like https://www.youtube.com/watch?v=…");
-      return;
-    }
+  // A pasted YouTube link, no AI: it fills this slide's "Add a video here"
+  // spot, or replaces the video already there. Returns a problem, or "".
+  const embedVideo = async (url: string): Promise<string> => {
+    if (!doc) return "";
+    if (!youtubeEmbed(url)) return "That isn't a YouTube video link. Copy the address of the video's page, like https://www.youtube.com/watch?v=…";
     setVideoAdding(true);
-    setVideoError("");
     try {
       await flush();
-      const video = { title: "Video", url };
-      if (doc.hasVideoSlot(i) || uploaded) {
-        const src = await PptxDoc.load(await videoSource(video));
-        const size = doc.describe(i);
-        const box = doc.hasVideoSlot(i) ? undefined : { x: size.width * 0.52, y: size.height * 0.26, w: size.width * 0.43, h: size.width * 0.43 * 0.5625 };
-        apply((d) => void d.insertVideo(i, src, box), undefined, true);
-      } else {
-        const title = "Watch and discuss";
-        const one = await PptxDoc.load(await buildDeck([{ layout: "video", kind: "video", title, video, notes: "", minutes: 2 }], look, "none", t.topic));
-        doc.duplicate(i);
-        await doc.graft(i + 1, one);
-        doc.setNotes(i + 1, "");
-        apply(() => {}, (m) => [...m.slice(0, i + 1), { kind: "video", title, bullets: [], notes: "", minutes: 2 }, ...m.slice(i + 1)], true);
-        setSel(i + 1);
-      }
-      setVideoUrl("");
-      setVideoOpen(false);
+      const src = await PptxDoc.load(await videoSource({ title: "Video", url }));
+      apply((d) => void d.setVideo(i, src), undefined, true);
+      return "";
     } catch (e) {
-      setVideoError(aiErrorMessage(e));
+      return aiErrorMessage(e);
+    } finally {
+      setVideoAdding(false);
     }
-    setVideoAdding(false);
+  };
+
+  // The + menu: a new slide from a template, after this one, in the deck's look.
+  const addSlide = async (plan: DeckSlide) => {
+    if (!doc || adding) return;
+    setAddOpen(false);
+    setAdding(true);
+    try {
+      await flush();
+      const one = await PptxDoc.load(await buildDeck([plan], look, "none", t.topic));
+      doc.duplicate(i);
+      await doc.graft(i + 1, one);
+      doc.setNotes(i + 1, "");
+      apply(() => {}, (m) => [...m.slice(0, i + 1), { kind: plan.kind, title: plan.title, bullets: [], notes: "", minutes: plan.minutes }, ...m.slice(i + 1)], true);
+      setSel(i + 1);
+      // A video slide needs its link next, which is in Edit slide.
+      if (plan.layout === "video") setPanel("edit");
+    } catch (e) {
+      setProblem(aiErrorMessage(e));
+    }
+    setAdding(false);
   };
   const transition = doc ? doc.transition() : "none";
   const themeInfo = uploaded
@@ -720,19 +721,18 @@ function Editor() {
           <div className="flex flex-col gap-1 border-b border-line px-4 py-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wide text-muted">Slides</span>
-              <button
-                type="button"
-                aria-label="Duplicate this slide"
-                title="Duplicate this slide"
-                disabled={!doc}
-                onClick={() => {
+              <AddSlideMenu
+                open={addOpen}
+                onOpenChange={setAddOpen}
+                disabled={!doc || adding}
+                busy={adding}
+                onPick={(plan) => addSlide(plan)}
+                onDuplicate={() => {
+                  setAddOpen(false);
                   apply((d) => d.duplicate(i), (m) => [...m.slice(0, i + 1), { ...m[i] }, ...m.slice(i + 1)], true);
                   setSel(i + 1);
                 }}
-                className={btn.icon}
-              >
-                <Icon name="plus" size={16} />
-              </button>
+              />
             </div>
             <button
               type="button"
@@ -810,65 +810,6 @@ function Editor() {
               </p>
             )}
 
-            <div className="mx-auto flex flex-wrap justify-center gap-2">
-              <button
-                type="button"
-                aria-expanded={videoOpen}
-                aria-controls="video-link"
-                disabled={!doc}
-                onClick={() => {
-                  setVideoOpen(!videoOpen);
-                  setVideoError("");
-                }}
-                className={btn.secondary}
-              >
-                <Icon name="plus" size={18} />
-                Add video
-              </button>
-            </div>
-
-            {videoOpen && doc && (
-              <form
-                id="video-link"
-                className="mx-auto flex w-full max-w-3xl flex-col gap-2 rounded-md border border-line bg-surface p-5"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  addVideoByLink();
-                }}
-              >
-                <label htmlFor="video-url" className="text-sm font-medium">
-                  YouTube link
-                </label>
-                <span className="flex flex-wrap gap-2">
-                  <input
-                    id="video-url"
-                    autoFocus
-                    value={videoUrl}
-                    onChange={(e) => setVideoUrl(e.target.value)}
-                    placeholder="https://www.youtube.com/watch?v=…"
-                    aria-describedby="video-url-hint"
-                    className={inputCls + " min-w-0 flex-[1_1_18rem]"}
-                  />
-                  <button type="submit" className={btn.primary} disabled={!videoUrl.trim() || videoAdding}>
-                    {videoAdding ? <Spinner size={16} /> : <Icon name="plus" size={16} />}
-                    {videoAdding ? "Adding…" : "Add"}
-                  </button>
-                </span>
-                <span id="video-url-hint" className="text-sm text-muted">
-                  {doc.hasVideoSlot(i)
-                    ? "It goes in this slide's video spot."
-                    : uploaded
-                      ? "It goes on the right side of this slide."
-                      : "It goes on a new video slide after this one."}
-                </span>
-                {videoError && (
-                  <span role="alert" className="text-sm text-danger">
-                    {videoError}
-                  </span>
-                )}
-              </form>
-            )}
-
           </div>
         </section>
 
@@ -921,6 +862,9 @@ function Editor() {
                     </label>
                   );
                 })}
+              {doc && (video || doc.hasVideoSlot(i)) && (
+                <VideoLinkField key={`${paths[i]}|${video?.url ?? ""}`} current={video ? watchUrl(video.url) : ""} busy={videoAdding} onEmbed={embedVideo} />
+              )}
               <label className="flex flex-col gap-1.5 text-sm font-medium">
                 Minutes
                 <MinutesInput
@@ -1539,5 +1483,132 @@ function TransitionPicker({
         </button>
       </div>
     </Modal>
+  );
+}
+
+/** "https://www.youtube.com/embed/ID" back to the link people copy. */
+function watchUrl(url: string) {
+  const id = url.match(/embed\/([\w-]{11})/)?.[1];
+  return id ? `https://www.youtube.com/watch?v=${id}` : url;
+}
+
+// The video on this slide as a link you can paste over; Embed puts it in.
+function VideoLinkField({ current, busy, onEmbed }: { current: string; busy: boolean; onEmbed: (url: string) => Promise<string> }) {
+  const [url, setUrl] = useState(current);
+  const [error, setError] = useState("");
+  const changed = url.trim() !== current;
+  return (
+    <form
+      className="flex flex-col gap-1.5"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!changed) return;
+        setError(await onEmbed(url.trim()));
+      }}
+    >
+      <label htmlFor="video-url" className="text-sm font-medium">
+        Video link
+      </label>
+      <span className="flex gap-2">
+        <input
+          id="video-url"
+          value={url}
+          onChange={(e) => {
+            setUrl(e.target.value);
+            setError("");
+          }}
+          placeholder="https://www.youtube.com/watch?v=…"
+          aria-invalid={!!error}
+          aria-describedby={error ? "video-url-error" : undefined}
+          className={inputCls + " min-w-0 flex-1"}
+        />
+        <button type="submit" className={btnSm.primary + " self-center"} disabled={!url.trim() || !changed || busy}>
+          {busy && <Spinner size={14} />}
+          {busy ? "Embedding…" : current ? "Update" : "Embed"}
+        </button>
+      </span>
+      {error && (
+        <span id="video-url-error" role="alert" className="text-sm text-danger">
+          {error}
+        </span>
+      )}
+    </form>
+  );
+}
+
+const slideTemplates: { label: string; detail: string; plan: DeckSlide }[] = [
+  { label: "Title and bullets", detail: "A heading with a few points", plan: { layout: "bullets", kind: "idea", title: "New slide", bullets: ["First point", "Second point"], notes: "", minutes: 2 } },
+  {
+    label: "Two columns",
+    detail: "Compare two sides",
+    plan: { layout: "cols", kind: "idea", title: "Compare", left: { heading: "Before", bullets: ["A point"] }, right: { heading: "After", bullets: ["A point"] }, notes: "", minutes: 2 },
+  },
+  { label: "Big statement", detail: "One idea, large and centered", plan: { layout: "statement", kind: "idea", title: "One idea to remember", notes: "", minutes: 1 } },
+  { label: "Discussion question", detail: "A question for the team", plan: { layout: "question", kind: "discussion", title: "What would you do here?", kicker: "Talk it over", notes: "", minutes: 3 } },
+  { label: "Video", detail: "A YouTube video to watch together", plan: { layout: "video", kind: "video", title: "Watch and discuss", slotHint: "Paste a YouTube link in Edit slide.", notes: "", minutes: 3 } },
+];
+
+// The + button: add a slide from a template (or a copy of this one) after the current slide.
+function AddSlideMenu({
+  open,
+  onOpenChange,
+  disabled,
+  busy,
+  onPick,
+  onDuplicate,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  disabled: boolean;
+  busy: boolean;
+  onPick: (plan: DeckSlide) => void;
+  onDuplicate: () => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: MouseEvent) => {
+      if (!box.current?.contains(e.target as Node)) onOpenChange(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onOpenChange(false);
+    document.addEventListener("mousedown", outside);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", outside);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open, onOpenChange]);
+  const item = "flex w-full flex-col items-start rounded-md px-3 py-2 text-left hover:bg-subtle";
+  return (
+    <div ref={box} className="relative">
+      <button
+        type="button"
+        aria-label="Add a slide"
+        title="Add a slide"
+        aria-expanded={open}
+        aria-controls="add-slide-menu"
+        disabled={disabled}
+        onClick={() => onOpenChange(!open)}
+        className={btn.icon}
+      >
+        {busy ? <Spinner size={16} /> : <Icon name="plus" size={16} />}
+      </button>
+      {open && (
+        <div id="add-slide-menu" className="absolute right-0 top-full z-20 mt-1 flex w-64 lg:left-0 lg:right-auto flex-col rounded-xl border border-line bg-field p-1.5 shadow-[0_6px_20px_rgba(60,64,67,0.25)]">
+          <span className="px-3 pb-1 pt-1.5 text-xs font-semibold uppercase tracking-wide text-muted">Add after this slide</span>
+          {slideTemplates.map((tpl) => (
+            <button key={tpl.label} type="button" className={item} onClick={() => onPick(tpl.plan)}>
+              <span className="text-sm font-medium">{tpl.label}</span>
+              <span className="text-xs text-muted">{tpl.detail}</span>
+            </button>
+          ))}
+          <span className="my-1 border-t border-line" />
+          <button type="button" className={item} onClick={onDuplicate}>
+            <span className="text-sm font-medium">Copy of this slide</span>
+            <span className="text-xs text-muted">Same layout and text</span>
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
