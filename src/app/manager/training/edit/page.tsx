@@ -34,7 +34,7 @@ const tourStops: TourStop[] = [
     target: "regenerate",
     text: "If a slide just isn't working, hit Regenerate this slide and the AI will write it again from scratch. Don't worry, you'll review it before anything changes.",
   },
-  { target: "edit", text: "Prefer to just fix it yourself? That's totally fine; Edit slide text has every field." },
+  { target: "edit", text: "Prefer to just fix it yourself? That's totally fine; the Edit slide tab has every field." },
   { target: "upload", text: "Already have slides? Upload your own .pptx files and we'll keep everything in them, transitions and all." },
   { target: "schedule", text: "Once you're happy, hit Schedule discussion to pick a date, or leave it unscheduled for now." },
 ];
@@ -122,7 +122,9 @@ function Editor() {
   const [scope, setScope] = useState<"slide" | "all">("slide");
   const [aiBusy, setAiBusy] = useState<AiBusy>(null);
   const thinking = aiBusy !== null;
-  const [editOpen, setEditOpen] = useState(false); // stays as set while switching slides
+  // The right sidebar shows either the AI chat or this slide's fields; it
+  // stays as set while switching slides.
+  const [panel, setPanel] = useState<"ai" | "edit">("ai");
   const [videoOpen, setVideoOpen] = useState(false); // "Add video": paste a YouTube link
   const [videoUrl, setVideoUrl] = useState("");
   const [videoError, setVideoError] = useState("");
@@ -148,13 +150,21 @@ function Editor() {
     setTouring(false);
   };
 
-  // Keep the newest request at the top of the chat; older ones are a scroll up.
+  // Newest exchange first: each request with its replies under it, then the
+  // one before it, and so on.
+  const chatOrder = chat
+    .reduce<number[][]>((groups, c, k) => {
+      if (c.from === "you" || !groups.length) groups.push([]);
+      groups[groups.length - 1].push(k);
+      return groups;
+    }, [])
+    .reverse()
+    .flat();
+  // The newest request is shown first, so jump to the top when one is sent.
+  const requests = chat.filter((c) => c.from === "you").length;
   useEffect(() => {
-    const box = chatBox.current;
-    const mine = box?.querySelectorAll<HTMLElement>("[data-from=you]");
-    const last = mine?.[mine.length - 1];
-    if (box && last) box.scrollTop = last.offsetTop - box.offsetTop - 8;
-  }, [chat.length]);
+    if (chatBox.current) chatBox.current.scrollTop = 0;
+  }, [requests]);
 
   // Save the file (and redraw the slide) shortly after edits stop.
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -379,7 +389,7 @@ function Editor() {
   const limitAction = async (a: LimitAction) => {
     if (a === "transition") setPicker("transition");
     else if (a === "schedule") setScheduling(true);
-    else if (a === "edit") setEditOpen(true);
+    else if (a === "edit") setPanel("edit");
     else if (a === "duplicate" && doc) {
       apply((d) => d.duplicate(i), (m) => [...m.slice(0, i + 1), { ...m[i] }, ...m.slice(i + 1)], true);
       setSel(i + 1);
@@ -803,17 +813,6 @@ function Editor() {
             <div className="mx-auto flex flex-wrap justify-center gap-2">
               <button
                 type="button"
-                data-tour="edit"
-                aria-expanded={editOpen}
-                aria-controls="slide-fields"
-                onClick={() => setEditOpen(!editOpen)}
-                className={btn.secondary}
-              >
-                <Icon name={editOpen ? "chevronDown" : "chevronRight"} size={18} />
-                Edit slide text
-              </button>
-              <button
-                type="button"
                 aria-expanded={videoOpen}
                 aria-controls="video-link"
                 disabled={!doc}
@@ -870,13 +869,49 @@ function Editor() {
               </form>
             )}
 
-            {editOpen && doc && (
-              <div id="slide-fields" className="mx-auto grid w-full max-w-3xl gap-4 rounded-md border border-line bg-surface p-5 sm:grid-cols-[1fr_120px]">
-                {boxes.map((b, k) => {
+          </div>
+        </section>
+
+        {/* One screen high and pinned under the app bar, so the prompt box and
+            the slide's fields never scroll out of view. */}
+        <aside aria-label="Revise or edit" className="p-3 lg:sticky lg:top-16 lg:h-[calc(100vh-var(--spacing)*16)] lg:self-start">
+          {/* A raised card: rounded, blue outline and a shadow, so it sits above the page. */}
+          <div className="flex h-full flex-col overflow-hidden rounded-2xl border-2 border-brand bg-surface shadow-[0_6px_20px_rgba(8,66,160,0.22),0_2px_6px_rgba(60,64,67,0.18)]">
+          <div role="tablist" aria-label="Sidebar" className="flex bg-brand px-2 pt-1.5 text-white">
+            {(
+              [
+                ["ai", "Revise with AI", "sparkle"],
+                ["edit", "Edit slide", "edit"],
+              ] as const
+            ).map(([id, label, icon]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                id={`tab-${id}`}
+                aria-selected={panel === id}
+                aria-controls={`panel-${id}`}
+                data-tour={id === "edit" ? "edit" : undefined}
+                onClick={() => setPanel(id)}
+                className={
+                  "flex min-h-11 flex-1 items-center justify-center gap-1.5 border-b-[3px] px-2 text-sm font-semibold " +
+                  (panel === id ? "border-white text-white" : "border-transparent text-nav-muted hover:text-white")
+                }
+              >
+                <Icon name={icon} size={16} />
+                {label}
+              </button>
+            ))}
+          </div>
+          {panel === "edit" && (
+            <div id="panel-edit" role="tabpanel" aria-labelledby="tab-edit" className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+              <p className="text-sm text-muted">Slide {i + 1}. Changes save as you type.</p>
+              {doc &&
+                boxes.map((b, k) => {
                   const role = b.name.startsWith("sp:") ? b.name.slice(3).split("@")[0] : "";
                   const label = boxLabels[role] ?? (b.name && !/^(TextBox|Text Placeholder|Title|Content Placeholder|Subtitle|Object)\s*\d*$/i.test(b.name) ? fieldLabel(b.name) : `Text box ${k + 1}`);
                   return (
-                    <label key={b.id} className={"flex flex-col gap-1.5 text-sm font-medium " + (k === 0 ? "" : "sm:col-span-2")}>
+                    <label key={b.id} className="flex flex-col gap-1.5 text-sm font-medium">
                       {label}
                       <textarea
                         rows={Math.min(6, Math.max(1, b.text.split("\n").length))}
@@ -887,31 +922,24 @@ function Editor() {
                     </label>
                   );
                 })}
-                <label className={"flex flex-col gap-1.5 text-sm font-medium " + (boxes.length ? "row-start-1 sm:col-start-2" : "")}>
-                  Minutes
-                  <MinutesInput
-                    key={`${t.id}-${i}`}
-                    value={t.slides[i]?.minutes ?? 1}
-                    onChange={(n) => updateTraining(t.id, (x) => ({ ...x, slides: x.slides.map((s, k) => (k === i ? { ...s, minutes: n } : s)) }))}
-                    className={inputCls + " font-normal"}
-                  />
-                </label>
-                <label className="flex flex-col gap-1.5 text-sm font-medium sm:col-span-2">
+              <label className="flex flex-col gap-1.5 text-sm font-medium">
+                Minutes
+                <MinutesInput
+                  key={`${t.id}-${i}`}
+                  value={t.slides[i]?.minutes ?? 1}
+                  onChange={(n) => updateTraining(t.id, (x) => ({ ...x, slides: x.slides.map((s, k) => (k === i ? { ...s, minutes: n } : s)) }))}
+                  className={inputCls + " font-normal"}
+                />
+              </label>
+              {doc && (
+                <label className="flex flex-col gap-1.5 text-sm font-medium">
                   Speaker notes
-                  <textarea rows={4} value={doc.notes(i)} onChange={(e) => apply((d) => d.setNotes(i, e.target.value))} className={inputCls + " py-2 font-normal"} />
+                  <textarea rows={5} value={doc.notes(i)} onChange={(e) => apply((d) => d.setNotes(i, e.target.value))} className={inputCls + " py-2 font-normal"} />
                 </label>
-              </div>
-            )}
-          </div>
-        </section>
-
-        <aside aria-label="Revise with AI" className="p-3 lg:h-[calc(200vh-8rem)]">
-          {/* A raised card: rounded, blue outline and a shadow, so it sits above the page. */}
-          <div className="flex h-full flex-col overflow-hidden rounded-2xl border-2 border-brand bg-surface shadow-[0_6px_20px_rgba(8,66,160,0.22),0_2px_6px_rgba(60,64,67,0.18)]">
-          <div className="flex items-center gap-2 bg-brand px-4 py-3 text-white">
-            <Icon name="sparkle" size={16} className="text-nav-muted" />
-            <span className="text-sm font-semibold">Revise with AI</span>
-          </div>
+              )}
+            </div>
+          )}
+          <div id="panel-ai" role="tabpanel" aria-labelledby="tab-ai" hidden={panel !== "ai"} className="flex min-h-0 flex-1 flex-col">
           <form
             data-tour="revise"
             className="flex flex-col gap-2 border-b border-line p-3"
@@ -961,7 +989,8 @@ function Editor() {
                 Describe a change to {scope === "all" ? "every slide" : `slide ${i + 1}`}. You&apos;ll see each suggested edit before it&apos;s applied.
               </p>
             )}
-            {chat.map((c, k) => {
+            {chatOrder.map((k) => {
+              const c = chat[k];
               if (c.from === "you")
                 return (
                   <div key={k} data-from="you" className="max-w-[85%] self-end rounded-md bg-nav px-3 py-2 text-sm text-nav-text">
@@ -1113,6 +1142,7 @@ function Editor() {
                 </div>
               );
             })}
+          </div>
           </div>
           </div>
         </aside>
