@@ -8,12 +8,13 @@ import { contentOptions, suggestSubtopics, teamSummary, topicSuggestions, videoL
 import { activeRules, aiErrorMessage, toDeckSlide, useAI } from "@/lib/ai";
 import { chooseDesign, describeDesign, type Design } from "@/lib/design";
 import { buildDeck } from "@/lib/deck";
-import { putDeck } from "@/lib/deckStore";
+import { putDeck, summarize } from "@/lib/deckStore";
+import { PptxDoc } from "@/lib/pptxDoc";
 import { contrastProblems, motifIds, motifs, paletteKeys, resolveTheme, themeList, themes, type CustomDesign, type MotifId, type PaletteKey, type ThemeId } from "@/lib/themes";
 import { btn, inputCls, MinutesInput, PageBody, PageHeader, Panel } from "@/components/ui";
 import { Icon } from "@/components/Icon";
 import { useFlip } from "@/lib/useFlip";
-import { AiWait } from "@/components/AiWait";
+import { AiWait, Spinner } from "@/components/AiWait";
 import { AiRulesDialog } from "@/components/AiRules";
 import { DragHandle, moved, SortableAnnouncer, useSortable } from "@/components/Sortable";
 
@@ -87,6 +88,8 @@ export default function NewTraining() {
   const [subsError, setSubsError] = useState("");
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState("");
 
   const topic = picked === -1 ? custom.trim() : topics[picked]?.title ?? "";
   // Videos: 1 by default, what the instructions ask for, at most 1 per 2 minutes.
@@ -276,6 +279,42 @@ export default function NewTraining() {
     } catch (e) {
       setGenError(aiErrorMessage(e));
       setGenerating(false);
+    }
+  };
+
+  // Start from slides the manager already has: the file becomes the
+  // training as it is (no AI), and opens in the editor.
+  const startFromFile = async (f: File) => {
+    setUploadError("");
+    setUploading(true);
+    try {
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      const d = await PptxDoc.load(bytes); // checks it's a real presentation
+      if (!d.count) throw new Error("That presentation has no slides.");
+      const per = Math.max(1, Math.round(minutes / d.count));
+      const id = `t${Date.now()}`;
+      await putDeck(id, bytes);
+      const name = f.name.replace(/\.pptx$/i, "").trim();
+      update((s) => ({
+        ...s,
+        trainings: [
+          {
+            id,
+            topic: d.title(0) || name || "Uploaded slides",
+            minutes: per * d.count,
+            status: "draft",
+            sharedWithTeam: false,
+            transition: d.transition(),
+            source: "uploaded",
+            slides: summarize(d, Array.from({ length: d.count }, () => ({ kind: "idea", title: "", bullets: [], notes: "", minutes: per }))),
+          },
+          ...s.trainings,
+        ],
+      }));
+      router.push(`/manager/training/edit/?id=${id}`);
+    } catch (e) {
+      setUploadError(e instanceof Error && /zip|central directory|end of data/i.test(e.message) ? "That file isn't a .pptx PowerPoint file." : aiErrorMessage(e));
+      setUploading(false);
     }
   };
 
@@ -519,6 +558,47 @@ export default function NewTraining() {
                     Suggest
                   </button>
                 </form>
+              )}
+
+              {step === 0 && (
+                <div className="mt-6 flex flex-col gap-3">
+                  <div className="flex items-center gap-3 text-sm text-muted" aria-hidden="true">
+                    <span className="h-px flex-1 bg-line" />
+                    or
+                    <span className="h-px flex-1 bg-line" />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-surface px-4 py-3.5">
+                    <span className="flex flex-col gap-0.5">
+                      <span className="text-sm font-medium" id="upload-label">
+                        Already have slides?
+                      </span>
+                      <span className="text-sm text-muted" id="upload-hint">
+                        Upload a .pptx and it opens in the editor as it is. You can still revise it with AI there.
+                      </span>
+                    </span>
+                    <label className={btn.secondary + " cursor-pointer has-[:focus-visible]:outline-3 " + (uploading ? "pointer-events-none opacity-60" : "")}>
+                      {uploading ? <Spinner size={16} /> : <Icon name="upload" size={16} />}
+                      {uploading ? "Opening…" : "Upload .pptx"}
+                      <input
+                        type="file"
+                        accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                        className="sr-only"
+                        disabled={uploading}
+                        aria-describedby="upload-hint"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = "";
+                          if (f) startFromFile(f);
+                        }}
+                      />
+                    </label>
+                  </div>
+                  {uploadError && (
+                    <p role="alert" className="text-sm text-danger">
+                      {uploadError}
+                    </p>
+                  )}
+                </div>
               )}
 
               {step === 1 && (
