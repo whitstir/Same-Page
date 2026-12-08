@@ -101,7 +101,9 @@ function Viewer({
           <p className="whitespace-pre-line text-base text-muted">{notes || "No notes for this slide."}</p>
         </div>
       )}
-      <div className="flex items-center justify-between gap-2">
+      {/* Pinned to the bottom of the dialog so Next and Finish are always in
+          view, even with long speaker notes or on a short screen. */}
+      <div className="sticky bottom-0 z-10 -mx-6 -mb-6 flex items-center justify-between gap-2 border-t border-line bg-field px-6 py-3">
         {/* Previous is hidden, not removed, on the first slide so the counter stays centered. */}
         <button type="button" className={btn.secondary + (i === 0 ? " invisible" : "")} disabled={i === 0} onClick={() => setI(i - 1)}>
           <Icon name="chevronLeft" size={16} />
