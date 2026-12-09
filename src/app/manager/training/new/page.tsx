@@ -46,7 +46,7 @@ const tourStops: TourStop[] = [
   },
   {
     target: "need",
-    text: "The AI has already read your team's latest anonymous summary, so there's no need to check Overview first. Here's what it says the team needs most.",
+    text: "The AI has already read your team's latest anonymous summary. Here's what it says the team needs most.",
   },
   { target: "topics", text: "These topics are ranked by that need and your Team Goals ratings. Pick one, edit it, or write your own." },
   {

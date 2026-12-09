@@ -96,18 +96,13 @@ export default function Overview() {
         >
           {unlocked && teamSummary ? (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-h4">
-                  <span className="font-medium">Top need this week:</span> {teamSummary.topNeed}
-                </p>
-                <ButtonLink href="/manager/training/new/" variant="secondary">
-                  Build a training
-                </ButtonLink>
-              </div>
-              <details className="group">
+              <p className="text-h4">
+                <span className="font-medium">Top need this week:</span> {teamSummary.topNeed}
+              </p>
+              <details className="group" open>
                 <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-full text-base font-medium text-brand">
                   <Icon name="chevronRight" size={18} className="transition-transform group-open:rotate-90" />
-                  Show wins, friction and issues
+                  Show member summaries
                 </summary>
                 <div className="mt-2 grid gap-0.5 overflow-hidden rounded-xl md:grid-cols-3">
                   <SummaryList title="Wins" items={teamSummary.wins} />
@@ -120,7 +115,7 @@ export default function Overview() {
           ) : (
             <>
               <LockedSummary />
-              <PastWeeks />
+              <PastWeeks openNewest />
             </>
           )}
         </Panel>
@@ -166,7 +161,8 @@ function SummaryList({ title, items }: { title: string; items: string[] }) {
 }
 
 // Earlier weeks' team summaries under this week's, newest first, 3 at a time.
-function PastWeeks() {
+// While this week is locked, the newest past week starts expanded.
+function PastWeeks({ openNewest = false }: { openNewest?: boolean }) {
   const past = useStore().data.weeklySummaries;
   const paging = useShowMore(past.length);
   if (!past.length) return null;
@@ -176,16 +172,16 @@ function PastWeeks() {
         Past weeks
       </h3>
       <ul className="flex flex-col overflow-hidden rounded-xl">
-        {past.slice(0, paging.visible).map((w) => (
+        {past.slice(0, paging.visible).map((w, i) => (
           <li key={w.week} className="border-t-2 border-surface bg-canvas px-4 py-3 first:border-t-0">
             <p className="text-sm text-muted">Week of {formatWeek(w.week)}</p>
             <p className="text-base">
               <span className="font-medium">Top need:</span> {w.topNeed}
             </p>
-            <details className="group">
+            <details className="group" open={openNewest && i === 0}>
               <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-full text-base font-medium text-brand">
                 <Icon name="chevronRight" size={18} className="transition-transform group-open:rotate-90" />
-                Show wins, friction and issues
+                Show member summaries
               </summary>
               <div className="mt-2 grid gap-0.5 overflow-hidden rounded-xl md:grid-cols-3">
                 <SummaryList title="Wins" items={w.wins} />
