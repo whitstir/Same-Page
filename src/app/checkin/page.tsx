@@ -172,7 +172,7 @@ export default function SurveyPage() {
       <section aria-labelledby="s-team" className="flex flex-col gap-4">
         <div>
           <h2 id="s-team" className="text-h2 font-medium">
-            How do you think the team is doing on these?
+            How are your teams doing?
           </h2>
           <p className="text-base text-muted">Open each team and rate every one from 1 to 5. 1 = terrible, 5 = fantastic.</p>
         </div>
