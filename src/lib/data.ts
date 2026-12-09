@@ -634,3 +634,44 @@ export function phoneProblem(phone: string): string | null {
   if (digits > 15) return "That's too long for a phone number.";
   return null;
 }
+
+// ---------- demo data sets ----------
+//
+// The demo can show more than one made-up team. Everything team-specific
+// lives in a DataSet; the store keeps which one is showing, and switching
+// starts that set fresh (src/lib/dataSets.ts lists them all).
+
+export type DataSet = {
+  id: string;
+  label: string; // shown in the account menu
+  goals: Goal[];
+  otherTeam: { name: string; goals: Goal[] };
+  team: TeamSetup;
+  managerProfile: ManagerProfile;
+  memberProfile: MemberProfile;
+  members: Member[];
+  teammateResponses: WeekResponse[];
+  weeklySummaries: (TeamSummary & { week: string })[];
+  topicSuggestions: { title: string; why: string }[];
+  decks: Record<string, DeckSlide[]>;
+  trainings: Training[];
+};
+
+export const helpdeskData: DataSet = {
+  id: "helpdesk",
+  label: "Campus help desk",
+  goals: initialGoals,
+  otherTeam,
+  team: initialTeamSetup,
+  managerProfile: initialManagerProfile,
+  memberProfile: initialMemberProfile,
+  members: initialMembers,
+  teammateResponses,
+  weeklySummaries,
+  topicSuggestions,
+  decks: sampleDecks,
+  trainings: initialTrainings,
+};
+
+/** Slide summaries for a demo deck plan, for a data set's trainings list. */
+export const deckSummary = summary;

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Suspense, useEffect, useId, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useStore } from "@/lib/store";
-import { contentOptions, formatDate, suggestSubtopics, topicSuggestions, videoLimit, videosAsked, weeklySummaries, type ContentId, type TrainingSetup } from "@/lib/data";
+import { contentOptions, formatDate, suggestSubtopics, videoLimit, videosAsked, type ContentId, type TrainingSetup } from "@/lib/data";
 import { activeRules, aiErrorMessage, toDeckSlide, useAI } from "@/lib/ai";
 import { chooseDesign, describeDesign, type Design } from "@/lib/design";
 import { buildDeck } from "@/lib/deck";
@@ -76,12 +76,12 @@ function WhenLoaded() {
 function NewTraining() {
   const router = useRouter();
   const draftParam = useSearchParams().get("draft");
-  const { update, goals, team, weekSummary, setups } = useStore();
+  const { update, goals, team, weekSummary, setups, data } = useStore();
   // A saved draft to pick up from, if the page was opened from the Trainings tab.
   const [draftId, setDraftId] = useState<string | null>(draftParam);
   const restored = draftParam ? setups.find((x) => x.id === draftParam) ?? null : null;
   // This week's summary once enough people have answered, else last week's.
-  const teamSummary = weekSummary ?? weeklySummaries[0];
+  const teamSummary = weekSummary ?? data.weeklySummaries[0];
   const rules = activeRules(team.rules);
   const [topicAsk, setTopicAsk] = useState(restored?.topicAsk ?? ""); // "Suggest topics about…"
   const [outlineAsk, setOutlineAsk] = useState(""); // "Change the outline…"
@@ -167,7 +167,7 @@ function NewTraining() {
       setPicked(0);
       setTopicsState("ready");
     } catch (e) {
-      setTopics(topicSuggestions.map((t) => ({ ...t })));
+      setTopics(data.topicSuggestions.map((t) => ({ ...t })));
       setTopicsError(aiErrorMessage(e));
       setTopicsState("failed");
     }

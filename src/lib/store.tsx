@@ -13,12 +13,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
-  initialGoals,
-  initialManagerProfile,
-  initialMemberProfile,
-  initialMembers,
-  initialTeamSetup,
-  initialTrainings,
+  type DataSet,
   type Goal,
   type ManagerProfile,
   type Member,
@@ -30,6 +25,7 @@ import {
   type TrainingSetup,
 } from "./data";
 import type { CheckInAnalysis } from "./ai";
+import { dataSets, defaultDataSet, getDataSet } from "./dataSets";
 
 export type Survey = {
   wentWell: string;
@@ -41,6 +37,7 @@ export type Survey = {
 export const emptySurvey: Survey = { wentWell: "", couldBeBetter: "", ratings: {}, anythingElse: "" };
 
 export type State = {
+  dataSet: string; // which demo team is showing (src/lib/dataSets.ts)
   goals: Goal[];
   members: Member[];
   trainings: Training[];
@@ -60,20 +57,23 @@ export type State = {
   mySurveys: { date: string; analysis: CheckInAnalysis }[];
 };
 
-const initialState: State = {
-  goals: initialGoals,
-  members: initialMembers,
-  trainings: initialTrainings,
+const stateFor = (d: DataSet): State => ({
+  dataSet: d.id,
+  goals: d.goals,
+  members: d.members,
+  trainings: d.trainings,
   setups: [],
-  team: initialTeamSetup,
-  managerProfile: initialManagerProfile,
-  memberProfile: initialMemberProfile,
+  team: d.team,
+  managerProfile: d.managerProfile,
+  memberProfile: d.memberProfile,
   survey: emptySurvey,
   submittedThisWeek: false,
   responsesThisWeek: 2, // the two teammates; the demo user's survey is the third
   weekSummary: null,
   mySurveys: [],
-};
+});
+
+const initialState = stateFor(getDataSet(defaultDataSet));
 
 const KEY = "samepage-prototype-v4"; // v4: 3-person team, summary built from the survey
 const MAX_HISTORY = 50;
@@ -81,6 +81,10 @@ const MAX_HISTORY = 50;
 type Toast = { id: number; message: string; undo: boolean };
 
 type Store = State & {
+  /** The demo data set that's showing (past summaries, teammates' answers, ...). */
+  data: DataSet;
+  /** Start fresh with another demo data set. */
+  switchDataSet: (id: string) => void;
   /** Change state without recording undo history (navigation flags, survey drafts). */
   update: (fn: (s: State) => State) => void;
   /** An undoable change. Calls with the same `key` close together share one undo step.
@@ -127,11 +131,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     try {
+      // A link can pick the data set: ?demo=google or ?demo=helpdesk.
+      const asked = new URLSearchParams(window.location.search).get("demo");
+      const pick = asked && dataSets.some((d) => d.id === asked) ? asked : null;
       const raw = window.localStorage.getItem(KEY);
-      if (raw) {
-        const saved = JSON.parse(raw);
+      const saved = raw ? JSON.parse(raw) : null;
+      // Saves from before data sets existed are the help desk.
+      const savedSet = saved ? saved.dataSet ?? "helpdesk" : null;
+      if (saved && (!pick || pick === savedSet)) {
+        const base = stateFor(getDataSet(savedSet));
         // Older saves don't have newer team settings (theme, AI rules).
-        setState({ ...initialState, ...saved, team: { ...initialTeamSetup, ...saved.team } });
+        setState({ ...base, ...saved, dataSet: savedSet, team: { ...base.team, ...saved.team } });
+      } else if (pick) {
+        setState(stateFor(getDataSet(pick)));
+        if (saved) import("./deckStore").then((m) => m.clearDecks()).catch(() => {});
       }
     } catch {
       // storage unavailable: start fresh
@@ -259,14 +272,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       })),
     [updateTraining],
   );
-  const reset = useCallback(() => {
+  const startFresh = useCallback((id: string) => {
     past.current = [];
     future.current = [];
     setHistoryTick((n) => n + 1);
-    setState(initialState);
+    setState(stateFor(getDataSet(id)));
     // Edited or uploaded slide files go too, so the demo decks are built fresh.
     import("./deckStore").then((m) => m.clearDecks()).catch(() => {});
   }, []);
+  const reset = useCallback(() => startFresh(stateRef.current.dataSet), [startFresh]);
+  const switchDataSet = startFresh;
 
   void historyTick; // re-render when history changes so canUndo/canRedo stay current
 
@@ -274,6 +289,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     <Ctx.Provider
       value={{
         ...state,
+        data: getDataSet(state.dataSet),
+        switchDataSet,
         update,
         edit,
         remove,

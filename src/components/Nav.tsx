@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
+import { dataSets } from "@/lib/dataSets";
 import { Icon, type IconName } from "./Icon";
 
 type NavLink = { href: string; label: string; icon: IconName };
@@ -113,7 +114,7 @@ export function TopNav() {
 function UserMenu({ role, onProfile }: { role: "manager" | "member"; onProfile: boolean }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const { reset, managerProfile, memberProfile } = useStore();
+  const { reset, managerProfile, memberProfile, dataSet, switchDataSet } = useStore();
   const router = useRouter();
   const name = role === "manager" ? managerProfile.name : memberProfile.name;
   const initials = name
@@ -171,6 +172,31 @@ function UserMenu({ role, onProfile }: { role: "manager" | "member"; onProfile: 
             <Icon name="chevronRight" size={20} className="text-muted" />
             Switch to {role === "manager" ? "member" : "manager"} view
           </Link>
+          <div role="separator" className="my-1 border-t border-line" />
+          <div role="group" aria-labelledby="demo-data-label">
+            <p id="demo-data-label" className="px-4 pb-1 pt-2 text-sm text-muted">
+              Demo data
+            </p>
+            {dataSets.map((d) => (
+              <button
+                key={d.id}
+                role="menuitemradio"
+                aria-checked={d.id === dataSet}
+                type="button"
+                onClick={() => {
+                  if (d.id !== dataSet) switchDataSet(d.id);
+                  setOpen(false);
+                  router.push(role === "manager" ? "/manager/" : "/home/");
+                }}
+                className={item}
+              >
+                <span aria-hidden="true" className="flex w-5 justify-center text-brand">
+                  {d.id === dataSet ? "✓" : ""}
+                </span>
+                {d.label}
+              </button>
+            ))}
+          </div>
           <div role="separator" className="my-1 border-t border-line" />
           <button
             role="menuitem"

@@ -7,7 +7,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { buildDeck, planFromSlides } from "./deck";
 import { PptxDoc } from "./pptxDoc";
-import { sampleDecks, type Slide, type Training } from "./data";
+import type { Slide, Training } from "./data";
+import { allSampleDecks as sampleDecks } from "./dataSets";
 import type { ThemeId } from "./themes";
 
 const DB = "samepage-decks";
