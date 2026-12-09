@@ -4,18 +4,18 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { emptySurvey, useStore, type Survey } from "@/lib/store";
 import { aiErrorMessage, AiCancelled, useAI, type CheckInAnalysis } from "@/lib/ai";
-import { currentWeekStart, formatWeek, otherTeam, rollUpWeek, surveyWindow, teammateResponses, type Goal } from "@/lib/data";
+import { currentWeekStart, formatWeek, rollUpWeek, surveyWindow, type Goal } from "@/lib/data";
 import { btn, inputCls, Modal } from "@/components/ui";
 import { Icon } from "@/components/Icon";
 import { AiWait } from "@/components/AiWait";
 import { HowAnswersAreUsed } from "@/components/HowAnswersAreUsed";
 
-const otherTeamGoals = otherTeam.goals;
-
 export default function SurveyPage() {
   const store = useStore();
   const router = useRouter();
   const { survey, goals, submittedThisWeek, update, managerProfile, team } = store;
+  const { otherTeam, teammateResponses } = store.data;
+  const otherTeamGoals = otherTeam.goals;
   const ai = useAI();
   const [reviewing, setReviewing] = useState(false);
   const [busy, setBusy] = useState<"review" | "submit" | null>(null);

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useStore } from "@/lib/store";
-import { currentWeekStart, formatDate, formatWeek, weeklySummaries } from "@/lib/data";
+import { currentWeekStart, formatDate, formatWeek } from "@/lib/data";
 import { btn, ButtonLink, PageBody, PageHeader, Panel, ShowMore, useShowMore } from "@/components/ui";
 import { Icon } from "@/components/Icon";
 import { TrainingRows } from "@/components/TrainingList";
@@ -167,7 +167,7 @@ function SummaryList({ title, items }: { title: string; items: string[] }) {
 
 // Earlier weeks' team summaries under this week's, newest first, 3 at a time.
 function PastWeeks() {
-  const past = weeklySummaries;
+  const past = useStore().data.weeklySummaries;
   const paging = useShowMore(past.length);
   if (!past.length) return null;
   return (
